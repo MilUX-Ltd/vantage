@@ -32,11 +32,11 @@ import time as _time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.70.3"
+VERSION = "2.70.4"
 # Which VANTAGE RELEASE this build belongs to, which is not the console's own version above.
 # The public beta publishes as 0.9.x (Matt, 31 Aug 2026); the console keeps its own 2.x line.
 # The update check compares THIS against what the publish surface carries, never VERSION.
-VANTAGE_RELEASE = "0.9.67-beta"
+VANTAGE_RELEASE = "0.9.68-beta"
 VANTAGE_REPO = "MilUX-Ltd/vantage"
 STATE = os.environ.get("VANTAGE_CONSOLE_STATE", "/var/lib/vantage-console/state.json")
 HISTORY = os.environ.get("VANTAGE_CONSOLE_HISTORY", "/var/lib/vantage-console/history.ndjson")
@@ -120,7 +120,7 @@ AUTH_OPEN_PATHS = ("/login", "/healthz", "/api/health.json", "/favicon.svg",
 # estate machinery (baseline, deployment definitions, enrolling other boxes) and stays
 # blocked; these are the box's OWN settings and local build, so they are allowed. The set
 # grows as client-side local management does.
-CLIENT_SETUP_PATHS = ("/api/setup/instance", "/api/setup/password")
+CLIENT_SETUP_PATHS = ("/api/setup/instance", "/api/setup/password", "/api/setup/action-switch")
 
 
 def auth_configured():
@@ -128,8 +128,84 @@ def auth_configured():
         with open(AUTH_FILE) as fh:
             d = json.load(fh)
         return bool(d.get("scrypt"))
-    except Exception:
+    except FileNotFoundError:
         return False
+    except Exception as ex:
+        # a password file that is there and cannot be read is a locked console, never an
+        # unclaimed one: answering "no password" here would hand it to the next visitor
+        sys.stderr.write(f"cannot read {AUTH_FILE}: {ex}\n")
+        return True
+
+
+def bound_to_loopback():
+    host = BIND.rsplit(":", 1)[0] if BIND.count(":") == 1 else BIND
+    return host.strip("[]") in ("127.0.0.1", "localhost", "::1")
+
+
+def password_missing():
+    """True when this console must refuse everything until a password exists. The one console
+    that may run without a password is a box's own, listening only to that box: nobody else can
+    reach it. A box's console published on a network used to skip this gate, so whoever found
+    it first could set the password and take it."""
+    if AUTH_OPEN_MODE or auth_configured():
+        return False
+    return console_is_admin() or not bound_to_loopback()
+
+
+def may_set_first_password(handler):
+    """Who may claim a console that has no password. An estate console is claimed from the
+    browser that just installed it. A box's own console is claimed only from the box: its
+    installer gives it a password, so an unclaimed one on the network is not waiting for the
+    first visitor. A proxied request is never treated as local."""
+    if console_is_admin():
+        return True
+    if any(handler.headers.get(h) for h in ("X-Forwarded-For", "X-Real-IP", "Forwarded")):
+        return False
+    return handler.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
+# Letters and digits that survive being read off a screen or down a radio.
+_PW_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def password_command(argv):
+    """`vantage-console-serve.py --new-password` or `--set-password`, run as root on the box.
+    The first makes a password, stores its hash and prints it once; the second asks for one.
+    This is how an installer gives a box's console its password, and the way back in for an
+    operator who has forgotten theirs."""
+    if os.geteuid() != 0:
+        print("ERR run this as root", file=sys.stderr)
+        return 2
+    if argv == ["--new-password"]:
+        pw = "-".join("".join(secrets.choice(_PW_ALPHABET) for _ in range(4)) for _ in range(4))
+    elif argv == ["--set-password"]:
+        import getpass
+        pw = getpass.getpass("New operator password (at least 12 characters): ")
+        if len(pw) < 12:
+            print("ERR use at least 12 characters", file=sys.stderr)
+            return 2
+        if getpass.getpass("Again: ") != pw:
+            print("ERR the two passwords do not match", file=sys.stderr)
+            return 2
+    else:
+        print("ERR use --new-password or --set-password", file=sys.stderr)
+        return 2
+    import shutil
+    os.makedirs(os.path.dirname(AUTH_FILE), exist_ok=True)
+    tmp = AUTH_FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(hash_password(pw), fh)
+    try:
+        shutil.chown(tmp, "root", "vantage-console")
+        os.chmod(tmp, 0o640)
+    except LookupError:
+        os.remove(tmp)
+        print("ERR there is no vantage-console user on this box", file=sys.stderr)
+        return 2
+    os.replace(tmp, AUTH_FILE)
+    print("CONSOLE-PASSWORD " + pw if argv == ["--new-password"] else "OK password set")
+    return 0
 
 
 def hash_password(pw, salt=None):
@@ -213,6 +289,23 @@ def render_login(error=""):
     doc.append(f"<p class=meta style='margin-top:14px'>{e(inst['product_name'])} {VERSION}. "
                "Sessions last 12 hours; a console restart signs everyone out.</p>")
     doc.append("</main></body></html>")
+    return "".join(doc)
+
+
+def render_unclaimed():
+    """A box's console with no password, seen from somewhere else. It says how to give it one
+    and offers nothing to press."""
+    e = html.escape
+    inst = load_instance()
+    doc = page_head("No password yet — " + inst["product_name"], inst)
+    doc.append("<main id=main class=wrap style='max-width:560px;margin-top:7vh'>"
+               "<h1 class=title>This console has no password yet</h1>"
+               "<p class=doct>It will not open to the network until it has one. Do either of these:</p>"
+               "<ul class=doct><li>On your main console, open this box and press "
+               "<b>Install a console on this box</b> again. It gives you a password.</li>"
+               "<li>On this box, run<br><code>sudo python3 /usr/local/lib/vantage-console/"
+               "vantage-console-serve.py --set-password</code></li></ul>"
+               f"<p class=meta>{e(inst['product_name'])} {VERSION}</p></main></body></html>")
     return "".join(doc)
 
 
@@ -523,7 +616,7 @@ ACTIONS = {
     "load-images": {
         "label": "Deploy images offline", "verb": "load-images", "key": "id_action_loadimg",
         "group": "software", "needs": "cloudtak",
-        "desc": "Loads a saved CloudTAK/MediaMTX image tarball from the admin box and applies the "
+        "desc": "Loads a saved CloudTAK/MediaMTX image tarball from this console and applies the "
                 "pinned compose - no internet. The offline alternative to Update CloudTAK; the "
                 "console streams the tarball over the box's scoped key and it is docker-loaded.",
         "risk": "write", "tag": "Offline deploy", "needs_passphrase": False, "result": "read",
@@ -1215,6 +1308,12 @@ def service_links(t):
 # heal - never silent, never automatic. When a check fails in a way a catalogue action can fix,
 # the server page offers that action pre-filled next to the failing row. The operator still
 # reads the confirm and still clicks. The console never acts on its own initiative.
+# The services tak-restart-service-priv will restart. The box holds the real list and enforces it;
+# test_vantage.py holds the two equal.
+RESTARTABLE = ("mediamtx", "mesh-manager-bridge", "mesh-manager-screen", "tak-meshtastic-gateway",
+               "cloudtak", "edge-selfmarker", "vantage-console-collect")
+
+
 def recovery_for(check):
     """A failing check -> (action_id, {input: value}) that would heal it, or None. The map is
     deliberately small and specific; a proposal we are not sure about is worse than none."""
@@ -1223,9 +1322,9 @@ def recovery_for(check):
     status = check.get("status")
     if status not in ("FAIL", "WARN"):
         return None
-    # A dead peripheral service -> restart it (the box still enforces its own allowlist, so a
-    # proposal to restart something off-list simply gets a clean refusal).
-    if cat == "service" and status == "FAIL" and "@boot" not in name:
+    # A dead peripheral service -> restart it, where the box allows that service to be restarted
+    # from here. Offering a restart the box is built to refuse is a button that cannot work.
+    if cat == "service" and status == "FAIL" and name.removesuffix(".service") in RESTARTABLE:
         return ("restart-service", {"unit": name})
     if cat == "media" and status == "FAIL":
         return ("restart-service", {"unit": "mediamtx"})
@@ -1233,6 +1332,11 @@ def recovery_for(check):
 
 
 def verify_passphrase(cfg, given):
+    """The operator password, asked again before something that matters. auth.json is the one
+    store; the older salted digest in actions.json counts only on a console that has no
+    auth.json, which is one deliberately run open."""
+    if auth_configured():
+        return verify_operator_password(str(given or ""))
     pw = (cfg or {}).get("passphrase") or {}
     want = pw.get("sha256", "")
     if not want:
@@ -1361,6 +1465,13 @@ def action_failure_words(label, target, raw):
             else f"{label} on {target} did not succeed and gave no reason. Check the box's page and its logs.")
 
 
+def without_password(text):
+    """A box's answer with any console password line taken out. A failed install can print one
+    before it fails, and what is kept of a failure is logged."""
+    return "\n".join(ln for ln in (text or "").splitlines()
+                     if not ln.startswith("CONSOLE-PASSWORD")).strip()
+
+
 def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=False):
     cfg = load_actions_config()
     ok, err, argv, safe_inputs = validate_action_request(aid, target, inputs, cfg)
@@ -1456,6 +1567,7 @@ def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=F
                               "that this console can see; check the box's page and its logs before pressing again."}
     except Exception as e:
         # a Python error is not an answer; the class and text go to the log for support
+        sys.stderr.write(f"action {aid} on {target}: {type(e).__name__}: {e}\n")
         audit({"action": aid, "target": target, "inputs": safe_inputs,
                "result": "ERROR", "reason": f"{type(e).__name__}: {str(e)[:200]}", "client": client})
         return 502, {"error": f"This console could not start {a.get('label', aid)} on {target}. Nothing was "
@@ -1468,9 +1580,14 @@ def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=F
         k, _, v = ln.partition(" ")
         parsed[k] = v
     if not ok:
-        raw = (p.stderr or p.stdout or f"rc={p.returncode}").strip()[:400]
+        raw = (without_password(p.stderr) or without_password(p.stdout) or f"rc={p.returncode}")[:400]
         out["message"] = action_failure_words(a.get("label", aid), target, raw)
         out["detail"] = raw
+        sys.stderr.write(f"action {aid} on {target} failed: {raw}\n")
+        told = re.search(r"SYNC-[A-Z]+-ERROR .*", p.stdout or "")
+        if told:
+            # the sharing payloads answer on stdout; a warning on stderr must not hide it
+            out["message"] = told.group(0)
     elif a["result"] == "p12":
         out["name"] = parsed.get("OK", "")
         out["fingerprint"] = parsed.get("FP", "")
@@ -1547,6 +1664,13 @@ def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=F
         out["message"] = (p.stdout or "").rstrip()[:40000]
     else:
         out["message"] = (p.stdout or "done").strip()[:(20000 if a.get("keep_output") else 400)]
+    if ok and aid == "deploy-console":
+        # the new console's own password, made on the box. Shown to the operator here and
+        # written nowhere: the audit line below carries no output.
+        pw = parsed.get("CONSOLE-PASSWORD", "")
+        out["message"] = (f"{target} has its own console now. Its password is {pw}\nWrite it down: it is "
+                          "shown once and this console does not keep it." if pw else
+                          f"{target}'s console is up to date. It keeps the password it already had.")
     if ok and aid == "federation-connect":
         record_fedlink(target, safe_inputs.get("displayName"),
                        safe_inputs.get("address"), safe_inputs.get("port"))
@@ -1569,7 +1693,7 @@ def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=F
 AGENT_CONN_FILE = os.environ.get("VANTAGE_CONSOLE_AGENT_CONNS",
                                  "/var/lib/vantage-console/agent/connections.json")
 AUTONOMY = ("observe", "propose", "act")
-AGENT_ROUTES = ("mcp", "apikey", "the admin box")
+AGENT_ROUTES = ("mcp", "apikey", "resident")
 
 
 def load_connections():
@@ -2010,6 +2134,9 @@ def build_console_installer(kiosk=False):
     # we lay it down and run its `install` op, which derives the box's own console URL itself.
     kiosk_priv_b64 = ""
     kiosk_path = os.path.join(libdir, "actions", "tak-kiosk-priv")
+    if not os.path.isfile(kiosk_path):
+        # an installed console keeps the action scripts in /usr/local/bin, not beside itself
+        kiosk_path = "/usr/local/bin/tak-kiosk-priv"
     if kiosk and os.path.isfile(kiosk_path):
         with open(kiosk_path, "rb") as fh:
             kiosk_priv_b64 = base64.b64encode(fh.read()).decode()
@@ -2128,8 +2255,15 @@ def build_console_installer(kiosk=False):
         'sed -e "s/__BIND__/$ADDR/" -e "s/__PORT__/$PORT/" /tmp/mc-unit '
         "> /etc/systemd/system/vantage-console-deployed.service; rm -f /tmp/mc-unit\n"
         + collect_units
-        + "systemctl daemon-reload\n"
-        "systemctl enable --now vantage-console-deployed.service\n"
+        # The console never starts on a network without a password. A box that has one keeps
+        # it; a new one is made here, on the box, and printed once for the operator.
+        + "if [ ! -s /etc/vantage-console/auth.json ]; then\n"
+        "  python3 /usr/local/lib/vantage-console/vantage-console-serve.py --new-password\n"
+        "fi\n"
+        "systemctl daemon-reload\n"
+        "systemctl enable vantage-console-deployed.service\n"
+        # restart, not enable --now: that leaves a running console serving its old program
+        "systemctl restart vantage-console-deployed.service\n"
         + collect_enable
         # open the console port in the box firewall unless it binds to loopback only -
         # otherwise the console listens but no browser can reach it. Stored even while ufw
@@ -2672,7 +2806,9 @@ def mcp_write_tools(autonomy):
     if autonomy == "act":
         return [{"name": "run_action",
                  "description": "Run a gated action on a server directly. It is executed and "
-                                "audited under this connection's name.",
+                                "audited under this connection's name. An action that needs the "
+                                "operator password (needs_a_person in list_actions) is not run: "
+                                "it is queued in the console for a person to confirm.",
                  "inputSchema": {"type": "object",
                                  "properties": {"action": {"type": "string"},
                                                 "server": {"type": "string"},
@@ -2696,6 +2832,12 @@ def mcp_write_tools(autonomy):
                                 "why. Consoles on boxes are never redeployed by this.",
                  "inputSchema": {"type": "object", "properties": {}}}]
     return []
+
+
+def agent_needs_person(aid):
+    """True for an action no agent may run by itself, whatever its autonomy."""
+    a = ACTIONS.get(aid) or {}
+    return bool(a.get("needs_passphrase") or a.get("gen_artifact"))
 
 
 def _mcp_text(obj):
@@ -2734,6 +2876,7 @@ def mcp_call_tool(conn, name, args, client):
         out = {}
         for aid in acts:
             out[aid] = {"label": ACTIONS[aid]["label"],
+                        "needs_a_person": agent_needs_person(aid),
                         "servers": [n for n, t in targets.items() if action_applies(aid, t)]}
         return _mcp_text(out)
     if name == "list_credentials":
@@ -2808,6 +2951,20 @@ def mcp_call_tool(conn, name, args, client):
                                      "source": "mcp:" + conn.get("name", "agent")}, client)
         return _mcp_text(res)
     if name == "run_action" and conn.get("autonomy") == "act":
+        # The operator password is asked of a person. No autonomy level stands in for it, so
+        # an action that needs it waits in the console for someone to confirm.
+        aid = str(args.get("action", ""))
+        if agent_needs_person(aid):
+            code, res = ingest_proposal({"aid": aid, "target": str(args.get("server", "")),
+                                         "args": args.get("arguments") or {},
+                                         "rationale": str(args.get("rationale", "")),
+                                         "source": "mcp:" + conn.get("name", "agent")}, client)
+            if code == 200:
+                res = {"status": "waiting for a person", "id": res.get("id"),
+                       "note": "Not run. This action needs the operator password, so it is "
+                               "queued in the console for a person to confirm. Tell the "
+                               "operator it is waiting, and do not report it as done."}
+            return _mcp_text(res)
         code, res = run_action(str(args.get("action", "")), str(args.get("server", "")),
                                args.get("arguments") or {}, None, True,
                                "mcp:" + conn.get("name", "agent"), passphrase_ok=True)
@@ -2984,7 +3141,9 @@ def agent_chat(data, client):
               + {"observe": "You can only read; never claim to have changed anything.",
                  "propose": "When something should be done, use propose_action - a human "
                             "confirms it in the console. You cannot execute directly.",
-                 "act": "You may run_action to make changes directly; say what you did."}[autonomy])
+                 "act": "You may run_action to make changes directly; say what you did. Actions "
+                        "that need the operator password are queued for a person instead: say "
+                        "they are waiting, never that they are done."}[autonomy])
     ensure_agent_context()
     ctx = load_agent_context()
     if ctx:
@@ -3112,9 +3271,9 @@ def ingest_proposal(body, client):
     if tgt is not None and not action_applies(aid, tgt):
         return 400, {"error": "action does not apply to that box"}
     rationale = str(body.get("rationale", "")).strip()[:600]
-    source = str(body.get("source", "the admin box")).strip()[:48] or "the admin box"
+    source = str(body.get("source", "")).strip()[:48] or "local agent"
     if not re.match(r"^[A-Za-z0-9 ._@:-]{1,48}$", source):
-        source = "the admin box"
+        source = "local agent"
     rec = {"id": os.urandom(5).hex(),
            "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "aid": aid, "target": target, "args": safe_inputs,
@@ -3310,6 +3469,32 @@ def _job_write(job_id, rec):
     os.replace(tmp, meta)
 
 
+def is_dns_name(name):
+    """A dotted DNS name in lower case. Checked label by label: one pattern for the whole name
+    could be made to run for a very long time by a crafted one."""
+    labels = name.split(".")
+    return (len(name) <= 253 and len(labels) > 1
+            and all(re.fullmatch(r"[a-z0-9-]{1,63}", x) and x[0] != "-" and x[-1] != "-"
+                    for x in labels))
+
+
+# What a job must show once and never write down, such as a password it has just made. Held in
+# memory only, and dropped JOB_NOTE_SECONDS after it was made.
+_JOB_NOTES = {}
+JOB_NOTE_SECONDS = 1800
+
+
+def job_note(job_id, text):
+    _JOB_NOTES[job_id] = (_time.time(), text)
+
+
+def _job_note_for(job_id):
+    for k, (made, _) in list(_JOB_NOTES.items()):
+        if _time.time() - made > JOB_NOTE_SECONDS:
+            _JOB_NOTES.pop(k, None)
+    return (_JOB_NOTES.get(job_id) or (0, ""))[1]
+
+
 def job_status(job_id):
     if not re.fullmatch(r"j[0-9a-f]{12}", str(job_id or "")):
         return None
@@ -3327,6 +3512,9 @@ def job_status(job_id):
             rec["log"] = fh.read()
     except Exception:
         rec["log"] = ""
+    note = _job_note_for(job_id)
+    if note:
+        rec["log"] += "\n" + note + "\n"
     return rec
 
 
@@ -3628,9 +3816,17 @@ SYNC_ERROR_WORDS = {
     "unauthorised": "Sharing would not accept the credentials this console holds for it. Nothing below was read.",
     "timeout": "Sharing did not answer in time. Nothing below was read this time, so the lines show what was read last.",
     "bad_reply": "Sharing answered in a way this console could not read. Nothing below was read.",
-    "refused": "The sharing controls on this box the box refused it, code that request.",
+    "refused": "The sharing controls on this box refused that request.",
+    "not_installed": "This console's own box does not have the sharing software yet. It came with "
+                     "this release, so setting it up needs no internet.",
 }
 _SYNC_CACHE = {"snap": None, "as_of": "", "err": "", "read_at": 0.0}
+
+
+def sync_engine_present():
+    """Whether this console's own box has the sharing software at all: the program or its unit."""
+    return any(os.path.exists(p) for p in ("/usr/local/bin/syncthing", "/usr/bin/syncthing",
+                                           "/etc/systemd/system/syncthing@.service"))
 
 
 def sync_helper(*args, timeout=None):
@@ -3654,6 +3850,8 @@ def sync_helper(*args, timeout=None):
             return None, "bad_reply"
     if p.returncode == 2:
         return {"error": err_text[:300]}, "refused"
+    if p.returncode in (3, 4) and not sync_engine_present():
+        return None, "not_installed"
     if p.returncode == 3:
         return None, "engine_down"
     if p.returncode == 4:
@@ -3890,10 +4088,26 @@ def sync_folder_map(snapshot):
     return out
 
 
-def _master_addr():
+def _master_addr(dest=""):
+    """The address a box dials to reach this console. The one the console is bound to, or, when
+    it listens on every network (what the installer sets), this box's own address on the route
+    to that box. Asking the routing table sends nothing."""
     host = BIND.rsplit(":", 1)[0] if ":" in BIND and not BIND.startswith("[") else BIND
-    if host in ("", "127.0.0.1", "0.0.0.0", "localhost", "::1"):
-        return "-"
+    if host in ("", "127.0.0.1", "0.0.0.0", "localhost", "::1", "::", "[::]"):
+        far = str(dest or "").rsplit("@", 1)[-1]
+        if not far:
+            return "-"
+        try:
+            fam, _t, _p, _c, sa = socket.getaddrinfo(far, 22000, type=socket.SOCK_DGRAM)[0]
+            with socket.socket(fam, socket.SOCK_DGRAM) as s:
+                s.connect(sa)
+                host = s.getsockname()[0]
+        except OSError:
+            return "-"
+        if host.startswith("127.") or host == "::1":
+            return "-"
+        if ":" in host:
+            host = "[" + host.split("%")[0] + "]"
     return "tcp://%s:22000" % host
 
 
@@ -3945,7 +4159,7 @@ def build_sync_share_installer(inputs):
         "install -d -m 0750 /var/lib/vantage-sync /etc/vantage\n"
         "[[ -f /var/lib/vantage-sync/sync-paths.json ]] || printf '{\"vault\": \"%s\"}\\n' \"$root\" > /var/lib/vantage-sync/sync-paths.json\n"
         "if [[ ! -s /etc/vantage/sync-api.key ]]; then\n"
-        "  for cfg in /var/lib/vaultsync/syncthing/config.xml /home/USER/.local/state/syncthing/config.xml /home/USER/.config/syncthing/config.xml; do\n"
+        "  for cfg in /var/lib/vaultsync/syncthing/config.xml; do\n"
         "    [[ -r \"$cfg\" ]] || continue\n"
         "    key=$(sed -n 's/.*<apikey>\\([^<]*\\)<\\/apikey>.*/\\1/p' \"$cfg\" | head -1)\n"
         "    [[ -n \"$key\" ]] && printf '%s\\n' \"$key\" | install -m 0600 -o root -g root /dev/stdin /etc/vantage/sync-api.key && break\n"
@@ -4048,14 +4262,17 @@ def sync_send_engine(box, dest, log=None):
         if h.returncode == 0 and "HELD" in (h.stdout or ""):
             return True, f"{box} already holds the pinned engine package"
         with open(src, "rb") as fh:
-            p = subprocess.run(base + [f"push-package {SYNC_ENGINE_SHA} {SYNC_ENGINE_FILE}"],
+            # the box's inbox takes .deb and .tgz and nothing else; the content is checked by
+            # hash at the far end, so the short suffix loses nothing
+            inbox_name = SYNC_ENGINE_FILE.replace(".tar.gz", ".tgz")
+            p = subprocess.run(base + [f"push-package {SYNC_ENGINE_SHA} {inbox_name}"],
                                stdin=fh, capture_output=True, text=True, timeout=900)
     except subprocess.TimeoutExpired:
         return False, f"sending the engine package to {box} ran out of time"
     except OSError as ex:
         return False, f"could not reach {box} to send the engine package: {ex}"
     if p.returncode != 0:
-        return False, f"{box} the box refused it, code the engine package: {((p.stderr or p.stdout) or '').strip()[:200]}"
+        return False, f"{box} refused the engine package:{((p.stderr or p.stdout) or '').strip()[:200]}"
     return True, f"sent the pinned engine package to {box}"
 _SYNC_INFLIGHT = {}   # box -> started (epoch), while a pair or share is running
 
@@ -4344,9 +4561,9 @@ def _sync_api(path, data, client):
 
     if path == "/api/sync/engine":
         op = str(data.get("op", "") or "")
-        if op not in ("start", "stop", "enable"):
-            return 400, {"error": "This page can only turn sharing on, turn it off, or set it to turn on automatically."}
-        obj, herr = sync_helper("engine-" + op, timeout=SYNC_MUTATION_BUDGET)
+        if op not in ("start", "stop", "enable", "install"):
+            return 400, {"error": "This page can only set sharing up, turn it on, turn it off, or set it to turn on automatically."}
+        obj, herr = sync_helper("engine-" + op, timeout=120 if op == "install" else SYNC_MUTATION_BUDGET)
         audit({"action": "sync-engine", "target": "-", "result": "OK" if herr == "ok" else "ERROR",
                "detail": op, "client": client})
         _SYNC_CACHE["read_at"] = 0.0
@@ -4354,6 +4571,7 @@ def _sync_api(path, data, client):
             return 502, {"error": (obj or {}).get("error") if isinstance(obj, dict) else SYNC_ERROR_WORDS.get(herr, herr)}
         return 200, {"ok": True, "words": {"start": "Sharing is on, and will come back on by itself after a restart. Boxes reconnect and catch up on their own.",
                                             "stop": "Sharing is off. Nothing moves between boxes until you turn it back on. The folders stay shared and every box keeps what it has.",
+                                            "install": "Sharing is set up and on. This console restarts once to pick it up; sign in again, then pair a box.",
                                             "enable": "Sharing will come back on by itself after a restart."}[op]}
     snap, err, as_of = sync_snapshot(force=True)
     if err or not snap:
@@ -4498,7 +4716,7 @@ def _sync_api(path, data, client):
     if path == "/api/sync/pair":
         t = targets[box]
         host = str(tcfg.get(box, "")).rsplit("@", 1)[-1]
-        inputs = {"master_id": str(snap.get("myID", "")), "master_addr": _master_addr()}
+        inputs = {"master_id": str(snap.get("myID", "")), "master_addr": _master_addr(tcfg.get(box))}
         _SYNC_INFLIGHT[box] = _time.time()
         try:
             bcode, bres = run_action("sync-pair", box, inputs, None, True, client, passphrase_ok=True)
@@ -4540,6 +4758,7 @@ def _sync_api(path, data, client):
             if not why.strip():
                 # a colon with nothing after it is not an answer: say what is known, and where
                 # the rest is (Matt, 4 Sep 2026: "Could not pair edge:" on the page)
+                sys.stderr.write(f"pairing {box}: no answer to read; {str(bres)[:2000]}\n")
                 why = (f"{box} was reached but said nothing this console could read. Nothing was "
                        "changed on the box. The detail is in this console's log.")
             sync_pairlog_set(box, False, why)
@@ -4605,8 +4824,8 @@ def _sync_api(path, data, client):
                 free = int(v.get("free_bytes") or 0)
         size = dir_size(str(f.get("path", "")))
         if free is not None and free < size * 1.1 + 64 * 1024 * 1024:
-            return 409, {"error": f"{box} has {free // (1024 * 1024)} MB free and the folder needs more than that. Free some space on {box}, then tick it again."
-                                  f"{size // (1024 * 1024)} MB; not enough space to take it."}
+            return 409, {"error": f"{box} has {free // (1024 * 1024)} MB free and the folder is {size // (1024 * 1024)} MB, "
+                                  f"which leaves too little room. Free some space on {box}, then tick it again."}
         obj, herr = sync_helper("folder-share", fid, did, timeout=SYNC_MUTATION_BUDGET)
         if herr != "ok":
             audit({"action": "sync-share", "target": box, "result": "ERROR", "detail": f"folder={fid} {herr}", "client": client})
@@ -4618,7 +4837,7 @@ def _sync_api(path, data, client):
         others = [m for m in sync_folder_members(f, snap, collector, pins) if m["name"] != box]
         me = {"id": did, "name": box, "addr": "tcp://%s:22000" % str(collector.get(box, {}).get("_host", ""))}
         inputs = {"folder_id": fid, "label_b64": base64.b64encode(str(f.get("label") or sub).encode()).decode(),
-                  "sub": sub, "master_id": str(snap.get("myID", "")), "master_addr": _master_addr(),
+                  "sub": sub, "master_id": str(snap.get("myID", "")), "master_addr": _master_addr(tcfg.get(box)),
                   "peers_b64": base64.b64encode(json.dumps(others).encode()).decode() if others else "", "drop_b64": ""}
         bcode, bres = run_action("sync-share", box, inputs, None, True, client, passphrase_ok=True)
         mesh_ok, mesh_failed = [], []
@@ -4869,6 +5088,10 @@ def render_sync_engine(state):
     doc = ["<section id=syncengine aria-label='Sharing on this box' class=sync-engine>"]
     if err:
         doc.append(f"<p class='sync-err sync-err-{e(err)}' role=alert>{e(SYNC_ERROR_WORDS.get(err, err))}</p>")
+        if err == "not_installed" and not client:
+            doc.append("<p><button type=button class=sync-engine-op data-op=install>Set up sharing on this box</button> "
+                       "<span class=hint>Takes under a minute.</span>"
+                       "<span class=press-res role=status></span></p>")
         if err == "engine_down" and not client:
             doc.append("<p><button type=button class=sync-engine-op data-op=start>Turn sharing on</button> "
                        "<span class=hint>Boxes reconnect and catch up on their own once it is on.</span>"
@@ -5137,7 +5360,7 @@ def store_delete(rel, client, area="store"):
 
 def store_move(src_rel, dst_folder_rel, client, area="store"):
     src = store_resolve(src_rel, area)
-    if src is None or not os.path.exists(src):
+    if src is None or src == store_resolve("", area) or not os.path.exists(src):
         return 404, {"error": "no such note or folder"}
     is_dir = os.path.isdir(src)
     # top-level destination is the vault/store root; a named folder must exist
@@ -5425,7 +5648,8 @@ def vault_rename(from_rel, to_name, client):
     if _gcode:
         return _gcode, {"error": _gerr}
     src = store_resolve(from_rel, "vault")
-    if not src or not os.path.exists(src):
+    # an empty path resolves to the vault itself, which is not something in the vault
+    if not src or src == store_resolve("", "vault") or not os.path.exists(src):
         return 404, {"error": "no such note or folder"}
     is_dir = os.path.isdir(src)
     to_name = (to_name or "").strip().strip("/")
@@ -5701,6 +5925,18 @@ def setup_api(path, data, client):
             return 400, {"error": out[:200]}
         host = (out.strip().splitlines() or ["this-box"])[-1].strip()
         return 200, {"dest": "root@127.0.0.1", "host": host}
+    if path == "/api/setup/action-switch":
+        # which of the catalogue's actions this console offers. A real password check, not one
+        # a session satisfies: turning on "Destroy" is as consequential as pressing it.
+        aid, on = str(data.get("aid", "")), data.get("on")
+        if aid not in ACTIONS or not isinstance(on, bool):
+            return 400, {"error": "unknown action"}
+        if auth_configured() and not verify_operator_password(str(data.get("passphrase", ""))):
+            return 403, {"error": "operator password incorrect"}
+        ok, out = setup_helper("action-switch", "operator", aid, "on" if on else "off")
+        audit({"action": "action-switch", "detail": f"{aid} {'on' if on else 'off'}",
+               "result": "OK" if ok else "ERROR", "client": client})
+        return (200, {"aid": aid, "on": on}) if ok else (400, {"error": out[:200]})
     if path == "/api/setup/password":
         # set or change the operator sign-in password. When one exists, the request only
         # arrives here with a valid session (the gate), and we still require the current
@@ -5708,19 +5944,13 @@ def setup_api(path, data, client):
         new = str(data.get("new", ""))
         if len(new) < 12:
             return 400, {"error": "use at least 12 characters"}
-        if (auth_configured() and not data.get("_session_ok")
-                and not verify_operator_password(str(data.get("current", "")))):
+        if auth_configured() and not verify_operator_password(str(data.get("current", ""))):
             audit({"action": "set-password", "result": "DENIED", "client": client})
             return 403, {"error": "current password is wrong"}
         blob = base64.b64encode(json.dumps(hash_password(new)).encode()).decode()
-        # ONE operator password: the same secret signs you in and confirms privileged
-        # actions. The helper writes both stores (auth.json, and the passphrase record
-        # in actions.json) so a fresh install is never locked out of its own actions.
-        psalt = secrets.token_hex(8)
-        pblob = base64.b64encode(json.dumps(
-            {"salt": psalt,
-             "sha256": hashlib.sha256((psalt + new).encode()).hexdigest()}).encode()).decode()
-        ok, out = setup_helper("set-password", "instance", blob, pblob)
+        # ONE operator password, in one place: auth.json signs you in and confirms privileged
+        # actions. The helper also removes the second copy older installs kept.
+        ok, out = setup_helper("set-password", "instance", blob)
         audit({"action": "set-password", "result": "OK" if ok else "ERROR", "client": client})
         return (200, {"set": True}) if ok else (400, {"error": out[:200]})
     if path == "/api/setup/unenrol":
@@ -6178,7 +6408,10 @@ def start_setup_job(data, client, authed=False):
                                              {"bind": console_bind, "kiosk": kiosk},
                                              passphrase, True, client, passphrase_ok=authed)
                     if ccode == 200:
-                        say(log, cres.get("message", "console installed"))
+                        # this message carries the new console's password, so it is shown
+                        # with the log and never written into it
+                        job_note(job_id, cres.get("message", "console installed"))
+                        say(log, "console installed; how to sign in to it is at the end of this log")
                         say(log, "   this box can now run its own Vantage console; the "
                                  "operator on the box logs in to manage it locally.")
                         if kiosk == "yes":
@@ -10470,8 +10703,8 @@ def footer_html(state, acts):
     out = ["<footer><div class=foot-t>"]
     if state.get("blind_spot"):
         out.append(e(state["blind_spot"]) + "<br>")
-    out.append("The board is read-only. " + ("Actions are gated and logged. " if acts else
-               "No actions enabled (read-only). ")
+    out.append(("Every action is confirmed and logged. " if acts else
+                "This console only watches: no actions are switched on. ")
                + f"Machine-readable at <code>/api/health.json</code>. &middot; "
                  f"{e(inst['product_name'])} {VERSION}{maker}")
     out.append(f"</div>{logo}</footer></main>")
@@ -10784,6 +11017,49 @@ def render_eud():
     return "".join(doc)
 
 
+# Actions another one brings with it: they share its key, so they are on wherever it is.
+SWITCH_FOLLOWS = {"push-vault": "deploy-console", "sync-share": "deploy-console",
+                  "sync-pair": "deploy-console", "sync-retire": "deploy-console"}
+
+
+def render_action_switches(cfg):
+    """Which catalogue actions this console offers, each with its own switch. A box already
+    holds the key for every action from the day it is enrolled, so a switch works at once."""
+    e = html.escape
+    on = set(enabled_actions(cfg))
+    rows = []
+    for aid, a in ACTIONS.items():
+        if aid in SWITCH_FOLLOWS:
+            continue
+        rows.append(
+            f"<li style='margin:6px 0'><label><input type=checkbox class=asw data-aid='{e(aid)}'"
+            f"{' checked' if aid in on else ''}> <b>{e(a['label'])}</b></label>"
+            f"<span class=hint style='display:block;margin-left:24px'>{e(a.get('tag', ''))}</span></li>")
+    pw = ("<label class=fl>Operator password<input type=password id=asw-pw "
+          "autocomplete=current-password><span class=hint>needed for each change</span></label>"
+          if auth_configured() else "")
+    return ("<section aria-label='Actions' id=actions><div class=ah><h2 class=title>Actions</h2>"
+            "<span class=meta>What this console is allowed to do to your servers. An action that is "
+            "off is not offered anywhere, to you or to an agent.</span></div>"
+            f"<div class=depcard>{pw}<details style='grid-column:1/-1'><summary>{len(on)} of "
+            f"{len(ACTIONS)} actions are on. Show them all</summary>"
+            f"<ul style='list-style:none;padding:0'>{''.join(rows)}</ul></details>"
+            "<span id=asw-res class=lib-status role=status></span></div>"
+            """<script>(function(){
+document.querySelectorAll('input.asw').forEach(function(b){b.addEventListener('change',function(){
+  var r=document.getElementById('asw-res'),p=document.getElementById('asw-pw');
+  if(p&&!p.value){b.checked=!b.checked;r.textContent='Enter your operator password first.';p.focus();return;}
+  b.disabled=true;r.textContent='Saving\\u2026';
+  fetch('/api/setup/action-switch',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'operator',aid:b.dataset.aid,on:b.checked,passphrase:p?p.value:''})})
+  .then(function(x){return x.json().then(function(j){
+    if(x.status===200){r.textContent=b.dataset.aid+' is '+(b.checked?'on':'off')+'.';}
+    else{b.checked=!b.checked;r.textContent=j.error||'failed';}});})
+  .catch(function(){b.checked=!b.checked;r.textContent='could not reach the console';})
+  .then(function(){b.disabled=false;});
+});});})();</script></section>""")
+
+
 def render_customization(state):
     """White-label the console: product name, maker, agent name, palette. A customer
     stands up their own branded console from here; the values live in one instance file
@@ -10865,6 +11141,8 @@ def render_customization(state):
                    "<span id=cz-res class=lib-status role=status style='margin-left:12px'></span>"
                    "</div>")
     doc.append("</form>")
+    if console_is_admin():
+        doc.append(render_action_switches(cfg))
     # operator sign-in password: the product's front door. No password = the console runs
     # open (today's tailnet-trusted posture) and Overview carries a banner until one is set.
     doc.append("<section aria-label='Sign-in'><div class=ah><h2 class=title>Sign-in</h2>"
@@ -12112,7 +12390,8 @@ def promote_admin_console(target, client, demote=False):
         return 400, {"error": "the box's name cannot be used as an authorisation label"}
     for need in ("authorize-console", "console-admin", "console-mode"):
         if need not in enabled_actions(cfg):
-            return 400, {"error": f"this estate is not enrolled for {need}; re-enrol the boxes"}
+            return 400, {"error": f"“{ACTIONS[need]['label']}” is switched off. Turn it on under "
+                                  "Customisation, Actions, then try again."}
     state, _ = load_state()
     steps, failures = [], []
 
@@ -12245,7 +12524,7 @@ def set_console_mode_api(data, client):
     out = (p.stdout or "").strip()
     err = (p.stderr or "").strip()
     if p.returncode != 0 or not out.startswith("OK"):
-        reason = ((err or out or "the box the box refused it, code the change").splitlines() or [""])[-1][:200]
+        reason = ((err or out or "the box refused the change").splitlines() or [""])[-1][:200]
         audit({"action": "console-mode", "target": target, "detail": mode,
                "result": "FAIL", "reason": reason, "client": client})
         return 502, {"error": f"the box did not change role: {reason}"}
@@ -12303,7 +12582,7 @@ def set_kiosk_api(data, client):
                "result": "OK", "client": client})
         return 200, {"installed": st.get("installed", False), "on": st.get("on", False)}
     if p.returncode != 0 or not out.startswith("OK"):
-        reason = ((err or out or "the box the box refused it, code the change").splitlines() or [""])[-1][:200]
+        reason = ((err or out or "the box refused the change").splitlines() or [""])[-1][:200]
         audit({"action": "kiosk", "target": target, "detail": op,
                "result": "FAIL", "reason": reason, "client": client})
         return 502, {"error": f"the box did not change the kiosk: {reason}"}
@@ -14341,7 +14620,7 @@ def render_agent(state):
     doc.append("<div class=route-tabs>"
                "<button type=button class='route-tab on' data-r=mcp>MCP connection</button>"
                "<button type=button class=route-tab data-r=apikey>Built-in chat (API key)</button>"
-               "<button type=button class=route-tab data-r=the admin box>Resident agent</button></div>")
+               "<button type=button class=route-tab data-r=resident>Resident agent</button></div>")
 
     # MCP panel
     _tls_fqdn = next((str(t.get("fqdn") or "") for t in state.get("targets", [])
@@ -14425,7 +14704,7 @@ def render_agent(state):
     doc.append("</div>")
 
     # OpenClaw panel
-    doc.append("<div class=route-panel data-r=the admin box hidden>"
+    doc.append("<div class=route-panel data-r=resident hidden>"
                "<p class=doct>Install a resident OpenClaw agent on a box - a standing "
                "assistant that lives with the estate and works even with the network closed, "
                "optionally on a local model. This is the pattern " + e(inst["agent_name"])
@@ -14445,10 +14724,11 @@ def render_agent(state):
                "console gives an AI no access at all. Access exists only when you mint "
                "a connection below, and it grants exactly this, no more: read the "
                "estate's health and servers, read credential <i>names</i> (never "
-               "secrets), <b>read</b> the Knowledge Vault (a connection can never "
-               "write it), and - at the level you choose - propose or run actions "
-               "from the gated catalogue. A connection can never change software, "
-               "never open a shell, never touch anything outside that list.</p>")
+               "secrets), read the Knowledge Vault, and - at the level you choose - "
+               "propose actions or run them from the gated catalogue. Only <b>Act</b> "
+               "may also write vault notes and install a Vantage release on this "
+               "console. No level may open a shell, and none may run an action that "
+               "asks for your operator password: those wait here for you.</p>")
     # AUTONOMY explainer
     doc.append("<div class=agrid style='margin:6px 0 18px'>"
                "<div class=mod><div class=mod-h><b>Observe</b>"
@@ -14462,7 +14742,8 @@ def render_agent(state):
                "<div class=mod><div class=mod-h><b>Act</b>"
                "<span class='mod-b ok'>autonomous</span></div>"
                "<div class=mod-d>runs its allowed actions directly, every one audited under "
-               "the connection's name. Your deliberate choice.</div></div></div>")
+               "the connection's name. Anything that needs your operator password still waits "
+               "for you.</div></div></div>")
 
     # Draw the line clearly (Matt): what ships in Vantage vs what is an estate build MilUX
     # helps with. The connection HUB is the product; a resident agent or local model on your
@@ -17127,7 +17408,7 @@ def deployed_api(path, data, client):
         try:
             with urllib.request.urlopen(req, timeout=6) as r:
                 if r.status != 200:
-                    return 502, {"error": f"the box the box refused it, code ({r.status})"}
+                    return 502, {"error": f"the box refused it, code ({r.status})"}
         except Exception as e2:
             return 502, {"error": f"could not reach the box: {e2.__class__.__name__}"}
         tmp = DEPLOYED_LINK_FILE + ".tmp"
@@ -17465,9 +17746,9 @@ def render_deploy(state):
     doc.append("<section aria-label='Deploy a TAK server'><div class=ah>"
                "<h2 class=title>Deploy a TAK server</h2><span class=meta>Stands up a complete "
                "MilUX TAK Server on a box the console manages: harden, dependencies, install, "
-               "database, PKI, CoreConfig, Let's Encrypt, start. The box must be enrolled to "
-               "the console (<code>console-enrol-server.sh</code>) and already hold the TAK "
-               "Server <code>.deb</code>. <b>Run the dry run first</b> - it prints every step "
+               "database, PKI, CoreConfig, Let's Encrypt, start. The wizard below enrols a "
+               "new box for you and takes the TAK Server <code>.deb</code> you downloaded from "
+               "tak.gov. <b>Run the dry run first</b> - it prints every step "
                "and changes nothing. A live TAK server on the box is refused, never "
                "overwritten.</span></div>")
     if "provision-server" not in acts:
@@ -17666,19 +17947,19 @@ def render_deploy(state):
                "reminders</span></label>"
                f"<label class=fl><span class=fl-t>Organisation"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Written into the certificates this box issues, and shown when anyone inspects one. Your organisation's name, not the box's.</div>"
-               "<input id=wz-org value='{e(_di['org'])}' placeholder='e.g. Acme Defence' required></label>"
+               f"<input id=wz-org value='{e(_di['org'])}' placeholder='e.g. Acme Defence' required></label>"
                f"<label class=fl><span class=fl-t>Org unit"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The part of the organisation this estate belongs to. It shows up in the certificate subject and in TAK's own logs, so make it something you would recognise there.</div>"
-               "<input id=wz-orgunit value='{e(_di['org_unit'])}' placeholder='e.g. Operations' required></label>"
+               f"<input id=wz-orgunit value='{e(_di['org_unit'])}' placeholder='e.g. Operations' required></label>"
                f"<label class=fl><span class=fl-t>Country"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Two letters, the ISO code. GB for the United Kingdom, not UK: a wrong code is accepted here and looks wrong for the life of every certificate this box signs.</div>"
-               "<input id=wz-country value='{e(_di['country'])}' maxlength=2 placeholder='e.g. GB' required></label>"
+               f"<input id=wz-country value='{e(_di['country'])}' maxlength=2 placeholder='e.g. GB' required></label>"
                f"<label class=fl><span class=fl-t>State/county"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The county or state in the certificate subject. Anything readable; it is not checked against anything.</div>"
-               "<input id=wz-state value='{e(_di['state'])}' placeholder='e.g. Hampshire' required></label>"
+               f"<input id=wz-state value='{e(_di['state'])}' placeholder='e.g. Hampshire' required></label>"
                f"<label class=fl><span class=fl-t>City"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The town in the certificate subject. Anything readable; it is not checked either.</div>"
-               "<input id=wz-city value='{e(_di['city'])}' placeholder='e.g. Andover' required></label>"
+               f"<input id=wz-city value='{e(_di['city'])}' placeholder='e.g. Andover' required></label>"
                "<label class=fl><span class=fl-t>Certificate password (optional)"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Locks the certificate authority this box creates. Leave it blank and one is generated and kept on the box. A device asks for it when importing a certificate, and Credentials will show it to you again.</div>"
                "<input id=wz-capass "
@@ -17988,7 +18269,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", cache)
         self.end_headers()
-        self.wfile.write(b)
+        if self.command != "HEAD":
+            self.wfile.write(b)
+
+    def do_HEAD(self):
+        """The same answer as GET without the body: what an uptime check or a link preview asks."""
+        self.do_GET()
 
     def _send_bytes(self, code, blob, ctype, cache="no-store"):
         """_send takes str and encodes it, which cannot carry a font."""
@@ -17997,7 +18283,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(blob)))
         self.send_header("Cache-Control", cache)
         self.end_headers()
-        self.wfile.write(blob)
+        if self.command != "HEAD":
+            self.wfile.write(blob)
 
     def _send_store_file(self, rel, area="store"):
         """Stream any store or vault file back to the browser for download. The path is
@@ -18019,6 +18306,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
+        if self.command == "HEAD":
+            return
         with open(p, "rb") as fh:
             while True:
                 chunk = fh.read(1 << 20)
@@ -18045,18 +18334,20 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, favicon_svg(), "image/svg+xml", cache="no-store")
             return
         if path == "/welcome":
-            if not console_is_admin() or auth_configured():
+            if auth_configured() or not (console_is_admin() or password_missing()):
                 self.send_response(302)
                 self.send_header("Location", "/")
                 self.end_headers()
+                return
+            if not may_set_first_password(self):
+                self._send(403, render_unclaimed(), "text/html; charset=utf-8")
                 return
             self._send(200, render_welcome(), "text/html; charset=utf-8")
             return
         if path in ("/api/estate/export", "/api/vault/export"):
             self.do_GET_peer(path)
             return
-        if console_is_admin() and not AUTH_OPEN_MODE and not auth_configured() \
-                and auth_required(path) and path != "/welcome":
+        if password_missing() and auth_required(path) and path != "/welcome":
             # a fresh console's FIRST screen is setting the operator password - not an
             # open estate with a polite banner
             if path.startswith("/api/"):
@@ -18196,7 +18487,7 @@ class Handler(BaseHTTPRequestHandler):
                         why = {}
                     self._send(502, json.dumps(
                         {"error": why.get("error") or why.get("reason")
-                         or f"the box the box refused it, code ({st})"}), "application/json")
+                         or f"the box refused it, code ({st})"}), "application/json")
                 else:
                     files = []
                     root = store_resolve("", "store")
@@ -18239,7 +18530,7 @@ class Handler(BaseHTTPRequestHandler):
             import urllib.parse as _up
             _q = _up.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
             _fq = (_q.get("fqdn", [""])[0] or "").strip().lower()
-            if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", _fq):
+            if not is_dns_name(_fq):
                 self._send(400, json.dumps({"error": "not a valid DNS name"}),
                            "application/json")
                 return
@@ -18334,7 +18625,13 @@ class Handler(BaseHTTPRequestHandler):
                        "text/html; charset=utf-8")
         elif path.startswith("/store/file/"):
             from urllib.parse import unquote
-            self._send_store_file(unquote(path[len("/store/file/"):]), "store")
+            rel = unquote(path[len("/store/file/"):]).strip("/")
+            # a phone with no session may fetch what the device page offers it, and only that:
+            # the server packages and staged releases are for a signed-in operator
+            if auth_configured() and not session_valid(self) and rel.split("/")[0] not in EUD_FOLDERS:
+                self._send(401, "sign in to download this file\n", "text/plain")
+                return
+            self._send_store_file(rel, "store")
         elif path.startswith("/vault/file/"):
             from urllib.parse import unquote
             self._send_store_file(unquote(path[len("/vault/file/"):]), "vault")
@@ -18481,10 +18778,15 @@ class Handler(BaseHTTPRequestHandler):
         if auth_configured() and auth_required(path) and not session_valid(self):
             self._send(401, json.dumps({"error": "sign in first"}), "application/json")
             return
-        if console_is_admin() and not AUTH_OPEN_MODE and not auth_configured() \
-                and auth_required(path) and path != "/api/setup/password":
+        if password_missing() and auth_required(path) and path != "/api/setup/password":
             self._send(401, json.dumps({"error": "set the operator password first"}),
                        "application/json")
+            return
+        if path == "/api/setup/password" and not auth_configured() \
+                and not may_set_first_password(self):
+            self._send(403, json.dumps({"error": "the first password on this console is set from the "
+                                                 "box itself, or by installing the console again from "
+                                                 "your main console"}), "application/json")
             return
         # the deployed edition serves one box and holds no estate machinery: setup, the
         # agent, federation and library-fetch APIs simply are not there. Store and vault
@@ -18843,6 +19145,13 @@ def sweep_orphaned_jobs():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--key-scripts"]:
+        # for console-self-enrol: which script each key runs. Names only, no key material.
+        for _k, _s in sorted(_admin_key_scripts().items()):
+            print(_k, _s)
+        sys.exit(0)
+    if len(sys.argv) > 1:
+        sys.exit(password_command(sys.argv[1:]))
     sweep_orphaned_jobs()
     sweep_seeded_agent_context()
     _bind_host, _bind_note = resolve_bind(BIND, PORT)

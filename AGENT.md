@@ -30,13 +30,17 @@ much the agent may do. The agent cannot change it and is told never to ask you t
 |---|---|
 | **Observe** | Read the estate, the vault and the release position. Changes nothing at all. |
 | **Propose** | The above, plus queue actions for you to confirm and stage a release ready to apply. **This is what the shipped role uses.** |
-| **Act** | The above, plus run its allowed actions directly, apply a release and bring the estate's checkers up. Every call audited under the connection's name. |
+| **Act** | The above, plus run its allowed actions directly (except those that ask for your operator password, which wait for you), apply a release and bring the estate's checkers up. Every call audited under the connection's name. |
 
 At **Act**, the agent is told to get on with the work rather than asking again for permission you
 have already given. Asking anyway is not caution: it hands back a decision you made when you set
 the dial, and it makes the agent slower than doing the job yourself.
 
-What stays with you at every level is judgement rather than weight: destructive work with no
+An action that asks for your operator password is never run by an agent, at any level. The
+agent can ask for it, and it then waits in the console until you confirm it with the password.
+Erasing a server is one of these.
+
+Judgement stays with you at every level too: destructive work with no
 defined recovery, anything whose blast radius is the whole estate at once, and anything where the
 right answer depends on something the agent cannot see, such as whether you are mid-exercise.
 
@@ -62,7 +66,7 @@ Nine tools, available at every autonomy level. All of them read; none changes an
 
 ## What it can do
 
-Forty actions across six groups. Each is a fixed script on the box, run through a key that
+Forty-three actions across six groups. Each is a fixed script on the box, run through a key that
 accepts nothing else. **Risk** is how the console classifies it: `read` changes nothing, `write`
 changes something recoverable, `destructive` changes something that is not trivially undone.
 
@@ -82,7 +86,7 @@ changes something recoverable, `destructive` changes something that is not trivi
 | `console-mode` | write | Promote or demote the console on the box between admin and client |
 | `console-admin` | destructive | Mint a console's own keys and give it the estate to manage |
 | `authorize-console` | destructive | Let a second console act on this box, or withdraw that |
-| `destroy-server` | write | Erase the estate footprint from the box |
+| `destroy-server` | destructive | Erase the estate footprint from the box |
 
 ### TAK Server and devices
 
@@ -107,7 +111,7 @@ changes something recoverable, `destructive` changes something that is not trivi
 |---|---|---|
 | `push-checker` | write | Update a box to the current health checker, so it stops reporting stale results |
 | `update-cloudtak` | write | Apply the pinned CloudTAK compose |
-| `load-images` | write | Load a saved image tarball from the admin box, for an offline estate |
+| `load-images` | write | Load a saved image tarball from the console, for an offline estate |
 | `upgrade-server` | destructive | Upgrade TAK Server in place from a package on your shelf |
 
 ### Networks

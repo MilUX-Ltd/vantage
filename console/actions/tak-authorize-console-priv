@@ -21,8 +21,8 @@ set -euo pipefail
 
 deny() { echo "ERR $*" >&2; exit 2; }
 
-WATCH_AK=/home/USER/.ssh/authorized_keys
-ADMIN_AK=/home/USER/.ssh/authorized_keys
+WATCH_AK=/home/takwatch/.ssh/authorized_keys
+ADMIN_AK=/home/takadmin/.ssh/authorized_keys
 
 op="${1:-}"
 [[ "$op" =~ ^(add|remove|list)$ ]] || deny "op must be add, remove or list"

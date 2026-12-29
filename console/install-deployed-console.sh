@@ -14,6 +14,7 @@
 #
 # Idempotent: re-running updates the code and leaves the state.
 set -euo pipefail
+umask 022
 die() { echo "ERROR: $*" >&2; exit 2; }
 [[ "$(id -u)" == 0 ]] || die "run as root"
 
@@ -199,6 +200,13 @@ OnUnitActiveSec=60
 [Install]
 WantedBy=timers.target
 TMR
+# The console never opens to a network without a password. A box that has one keeps it; a box
+# without one is given one here, printed once below. Only its hash is stored.
+NEWPW=""
+if [[ ! -s /etc/vantage-console/auth.json ]]; then
+    NEWPW=$(python3 /usr/local/lib/vantage-console/vantage-console-serve.py --new-password) \
+        || die "could not give this console a password"
+fi
 systemctl daemon-reload
 systemctl enable --now vantage-console-deployed-collect.timer
 systemctl start vantage-console-deployed-collect.service || true
@@ -211,3 +219,9 @@ systemctl restart vantage-console-deployed.service
 echo "[6/6] done"
 echo "Vantage Deployed is on http://$BIND:$PORT (edition=deployed, profile=$PROFILE)."
 echo "It manages THIS box only. No estate keys, no path off this box."
+if [[ -n "$NEWPW" ]]; then
+    echo "Sign in with this password. It is shown once, so write it down now:"
+    echo "    ${NEWPW#CONSOLE-PASSWORD }"
+else
+    echo "Sign in with the password this console already had."
+fi

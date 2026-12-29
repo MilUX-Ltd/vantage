@@ -66,7 +66,8 @@ import json, sys
 d = json.load(sys.stdin)
 allowed = ["fqdn", "le_email", "org", "org_unit", "country", "state", "city", "deb",
            "public_cert", "cert_pem_b64", "key_pem_b64",
-           "components", "dry_run", "stage", "ca_pass"]
+           "components", "dry_run", "stage", "ca_pass",
+           "mesh_serial", "mesh_filter_group"]
 for k in d:
     if k not in allowed:
         raise SystemExit(f"unknown parameter {k}")

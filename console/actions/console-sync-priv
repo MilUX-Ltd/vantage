@@ -29,6 +29,9 @@ is logged (never the key). Exit codes: 0 ok, 2 refused (validation, or the engin
   engine-start | engine-stop                      the engine's unit on this box, a fixed name;
                                                   start also enables it at boot
   engine-enable                                   enable the unit at boot without starting it
+  engine-install                                  put the pinned engine on this box from the
+                                                  console's software shelf, checked against the
+                                                  hash held here; hardened, given the vault, started
   engine-harden                                   discovery, relays, NAT and reporting off
 
 Configuration comes from fixed paths (environment overrides exist for the test suite, which
@@ -42,10 +45,17 @@ runs this helper as a plain process against a fake engine):
 """
 import base64
 import datetime
+import hashlib
+import io
 import json
 import os
 import re
+import secrets
+import shutil
+import subprocess
 import sys
+import tarfile
+import time
 import urllib.error
 import urllib.request
 
@@ -55,8 +65,6 @@ PATHMAP = os.environ.get("VANTAGE_SYNC_PATHMAP", "/var/lib/vantage-sync/sync-pat
 LOG = os.environ.get("VANTAGE_SYNC_LOG", "/var/lib/vantage-sync/helper.log")
 CONFIG_CANDIDATES = [os.environ.get("VANTAGE_SYNC_CONFIG", ""),
                      "/var/lib/vaultsync/syncthing/config.xml",
-                     "/home/USER/.local/state/syncthing/config.xml",
-                     "/home/USER/.config/syncthing/config.xml",
                      "/var/lib/syncthing/.local/state/syncthing/config.xml"]
 TIMEOUT = 5
 B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -69,7 +77,35 @@ VERSIONING = {"type": "staggered", "params": {"cleanoutDays": "365", "maxAge": "
 ARITY = {"status": 0, "conform": 0, "device-list": 0, "folder-list": 0, "device-add": 3,
          "device-remove": 1, "folder-create": 4, "folder-share": 2, "folder-unshare": 2,
          "folder-protect": 1, "folder-retire": 1, "completion": 2, "conflict-resolve": 3,
-         "engine-start": 0, "engine-stop": 0, "engine-harden": 0, "engine-enable": 0}
+         "engine-start": 0, "engine-stop": 0, "engine-harden": 0, "engine-enable": 0, "engine-install": 0}
+# The one engine this helper will install. The version and hash are repeated from pins.sh on
+# purpose: this runs as root, so what it trusts is held in the root-owned helper itself and
+# never read from a file or an argument the console supplies. test_vantage.py holds them equal.
+ENGINE_VER = "v2.1.3"
+ENGINE_SHA256 = "f929eb8e5b72a85543eeeefb2c38f34a68e0c530e70758a2905b78840c76602c"
+ENGINE_DIR = "syncthing-linux-amd64-" + ENGINE_VER
+ENGINE_PACKAGE = "/var/lib/vantage-console/agent/store/software/" + ENGINE_DIR + ".tar.gz"
+ENGINE_HOME = "/var/lib/vaultsync/syncthing"
+ENGINE_UNIT = """[Unit]
+Description=Vantage sync engine (Syncthing) for %i
+After=network.target
+
+[Service]
+User=%i
+UMask=0002
+Environment=STNOUPGRADE=1
+ExecStart=/usr/local/bin/syncthing serve --no-browser --no-restart --home=/var/lib/%i/syncthing
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/%i /srv/vault
+
+[Install]
+WantedBy=multi-user.target
+"""
 
 
 def log(*parts):
@@ -388,6 +424,18 @@ def get_folder(fid):
     return call("GET", "/rest/config/folders/" + fid)
 
 
+def engine_dir(path):
+    """The folder on disk, writable by the engine before the engine is told about it. Made by
+    root and left that way, it could not hold the engine's own marker: the folder went into
+    error, and the page still said the box had taken it. v_path has already proved the path."""
+    os.makedirs(path, exist_ok=True)
+    try:
+        shutil.chown(path, group="vaultsync")
+    except (LookupError, PermissionError):
+        return   # an engine this helper did not set up runs as somebody else
+    os.chmod(path, os.stat(path).st_mode & 0o777 | 0o2770)
+
+
 def share(fid, did, on):
     f = get_folder(fid)
     if on and not protections(f):
@@ -454,6 +502,101 @@ def engine_ctl(op):
     return out
 
 
+def run(*argv, **kw):
+    """One fixed command, no shell. Refused with what it said if it fails."""
+    p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60, **kw)
+    if p.returncode != 0:
+        refuse("%s failed: %s" % (os.path.basename(argv[0]), (p.stdout or "").strip()[-200:]))
+
+
+def engine_install():
+    """Put the pinned engine on this console's own box, the way pairing puts it on a box."""
+    unit_file = "/etc/systemd/system/syncthing@.service"
+    if shutil.which("syncthing") or os.path.exists(unit_file):
+        refuse("this box already has the sharing software")
+    try:
+        with open(ENGINE_PACKAGE, "rb") as fh:
+            blob = fh.read()
+    except OSError:
+        refuse("the sharing software is not on this console's software shelf")
+    if hashlib.sha256(blob).hexdigest() != ENGINE_SHA256:
+        refuse("the sharing software on the shelf is not the version this release pins")
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:
+        member = tf.extractfile(ENGINE_DIR + "/syncthing")
+        program = member.read()
+    tmp = "/usr/local/bin/.syncthing.new"
+    with open(tmp, "wb") as fh:
+        fh.write(program)
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, "/usr/local/bin/syncthing")
+    if subprocess.run(["id", "vaultsync"], capture_output=True).returncode != 0:
+        run("useradd", "--system", "--user-group", "--home-dir", "/var/lib/vaultsync", "--create-home",
+            "--shell", "/usr/sbin/nologin", "vaultsync")
+    for d in ("/var/lib/vaultsync", ENGINE_HOME):
+        os.makedirs(d, mode=0o750, exist_ok=True)
+        shutil.chown(d, "vaultsync", "vaultsync")
+        os.chmod(d, 0o750)
+    cfg = ENGINE_HOME + "/config.xml"
+    if not os.path.exists(cfg):
+        run("runuser", "-u", "vaultsync", "--", "/usr/local/bin/syncthing", "generate", "--home=" + ENGINE_HOME,
+            "--gui-user=vantage", "--gui-password=" + secrets.token_urlsafe(24))
+    with open(cfg) as fh:
+        text = fh.read()
+    for tag in ("globalAnnounceEnabled", "localAnnounceEnabled", "relaysEnabled", "natEnabled"):
+        text = text.replace("<%s>true" % tag, "<%s>false" % tag)
+    text = text.replace("<urAccepted>0<", "<urAccepted>-1<")
+    text = text.replace("<address>0.0.0.0:8384</address>", "<address>127.0.0.1:8384</address>")
+    with open(cfg, "w") as fh:
+        fh.write(text)
+    m = re.search(r"<apikey>([^<]+)</apikey>", text)
+    if not m:
+        refuse("the sharing software wrote a configuration with no key in it")
+    os.makedirs("/etc/vantage", mode=0o750, exist_ok=True)
+    fd = os.open(KEYFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(m.group(1).strip() + "\n")
+    # the vault: written by the console and by the engine, so both are in its group
+    root = "/srv/vault/Deployed"
+    try:
+        with open(PATHMAP) as fh:
+            root = json.load(fh).get("vault") or root
+    except (OSError, ValueError):
+        pass
+    if not os.path.isdir(root):
+        os.makedirs(root)
+        shutil.chown(root, "vantage-console", "vaultsync")
+    for d, _dirs, files in os.walk(root):
+        shutil.chown(d, group="vaultsync")
+        os.chmod(d, 0o2770)
+        for f in files:
+            p = os.path.join(d, f)
+            if not os.path.islink(p):
+                shutil.chown(p, group="vaultsync")
+                os.chmod(p, os.stat(p).st_mode | 0o660)
+    run("usermod", "-aG", "vaultsync", "vantage-console")
+    with open(unit_file, "w") as fh:
+        fh.write(ENGINE_UNIT)
+    run("systemctl", "daemon-reload")
+    if shutil.which("ufw"):
+        # stored even while the firewall is off, the way the console's own port is
+        subprocess.run(["ufw", "allow", "22000/tcp"], capture_output=True, timeout=30)
+    out = engine_ctl("start")
+    for _ in range(60):
+        try:
+            call("GET", "/rest/system/status")
+            break
+        except (EngineDown, BadReply):
+            time.sleep(0.5)
+    else:
+        refuse("the sharing software is installed but did not answer after starting")
+    # The console joins the vault's group only when it next starts. Done from outside this
+    # call, which the restart would otherwise kill before it could answer.
+    subprocess.run(["systemd-run", "--quiet", "--collect", "--on-active=3", "--timer-property=AccuracySec=200ms", "systemctl", "try-restart",
+                    "vantage-console.service"], capture_output=True, timeout=30)
+    out["op"] = "install"
+    return out
+
+
 def main(argv):
     if not argv or argv[0] not in ARITY:
         refuse("unknown verb")
@@ -463,6 +606,8 @@ def main(argv):
     try:
         if verb == "engine-enable":
             out = engine_ctl("enable")
+        elif verb == "engine-install":
+            out = engine_install()
         elif verb == "engine-harden":
             call("PATCH", "/rest/config/options", HARDEN)
             restart = bool(call("GET", "/rest/config/restart-required").get("requiresRestart"))
@@ -500,6 +645,7 @@ def main(argv):
                     refuse("folder %s already exists at a different path" % fid)
                 out = {"ok": True, "id": fid, "path": path, "unchanged": True}
             else:
+                engine_dir(path)
                 call("POST", "/rest/config/folders", {"id": fid, "label": lab, "path": path, "type": typ,
                                                       "devices": [], "ignoreDelete": True, "versioning": VERSIONING,
                                                       "ignorePerms": True, "fsWatcherEnabled": True})
