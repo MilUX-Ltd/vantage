@@ -123,6 +123,11 @@ class Jobs(unittest.TestCase):
         vc._JOB_NOTES[job] = (0, "Its password is made-up-pass-word")
         self.assertNotIn("made-up-pass-word", vc.job_status(job)["log"])
 
+    def test_a_failed_install_does_not_log_the_password_it_made(self):
+        said = "CONSOLE-PASSWORD made-up-pass-word\nERR the deployed console did not start\n"
+        self.assertEqual(vc.without_password(said), "ERR the deployed console did not start")
+        self.assertEqual(vc.without_password(None), "")
+
     def test_dns_names(self):
         for good in ("tak.example.org", "a.b", "x-1.example"):
             self.assertTrue(vc.is_dns_name(good), good)

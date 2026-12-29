@@ -1465,6 +1465,13 @@ def action_failure_words(label, target, raw):
             else f"{label} on {target} did not succeed and gave no reason. Check the box's page and its logs.")
 
 
+def without_password(text):
+    """A box's answer with any console password line taken out. A failed install can print one
+    before it fails, and what is kept of a failure is logged."""
+    return "\n".join(ln for ln in (text or "").splitlines()
+                     if not ln.startswith("CONSOLE-PASSWORD")).strip()
+
+
 def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=False):
     cfg = load_actions_config()
     ok, err, argv, safe_inputs = validate_action_request(aid, target, inputs, cfg)
@@ -1573,7 +1580,7 @@ def run_action(aid, target, inputs, passphrase, confirm, client, passphrase_ok=F
         k, _, v = ln.partition(" ")
         parsed[k] = v
     if not ok:
-        raw = (p.stderr or p.stdout or f"rc={p.returncode}").strip()[:400]
+        raw = (without_password(p.stderr) or without_password(p.stdout) or f"rc={p.returncode}")[:400]
         out["message"] = action_failure_words(a.get("label", aid), target, raw)
         out["detail"] = raw
         sys.stderr.write(f"action {aid} on {target} failed: {raw}\n")
