@@ -53,6 +53,15 @@ class ListsAgree(unittest.TestCase):
             b = re.search(rf'^{const} = "(.+?)"', helper, re.M).group(1)
             self.assertEqual(a, b)
 
+    def test_a_box_console_is_never_given_the_estate_keys(self):
+        text = read("console-self-enrol.sh")
+        skipped = re.search(r"^\s*(tak-health\|.*?)\) continue", text, re.M).group(1).split("|")
+        scripts = vc._admin_key_scripts()
+        for aid in ("destroy-server", "authorize-console", "console-admin"):
+            self.assertIn(scripts[vc.ACTIONS[aid]["key"]], skipped)
+        offered = re.search(r'"enabled": \[(.*?)\]', text, re.S).group(1)
+        self.assertEqual(set(re.findall(r'"([a-z-]+)"', offered)) - set(vc.ACTIONS), set())
+
     def test_no_placeholder_paths_in_shipped_code(self):
         found = []
         for path in glob.glob(os.path.join(CONSOLE, "**", "*"), recursive=True):

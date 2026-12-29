@@ -525,6 +525,10 @@ machine it runs on. If you lose the password, set a new one on that box:
 
         sudo python3 /usr/local/lib/vantage-console/vantage-console-serve.py --set-password
 
+A box's own console can run everyday actions on that box and on no other. It can never erase the
+box or hand it to another console. Building a server, updating the health checker and installing
+a console stay with the estate console.
+
 **Actions can be switched on and off** under Customisation, Actions. It takes the operator
 password. A fresh install starts with everything on except erasing a server, making a standby
 admin and authorising another console.

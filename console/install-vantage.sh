@@ -76,7 +76,7 @@ ETC=/etc/vantage-console
 VAR=/var/lib/vantage-console
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for f in vantage-console-serve.py vantage-console-collect.py console-enrol-server.sh \
+for f in vantage-console-serve.py vantage-console-collect.py console-enrol-server.sh console-self-enrol.sh \
          actions/console-setup-priv actions/console-sync-priv sync-pair-payload.sh pins.sh provision/vantage-tak-provision.sh; do
     [[ -r "$SRC/$f" ]] || die "missing source file: $SRC/$f - run from the console/ directory"
 done
@@ -117,6 +117,7 @@ done
 echo "==> [3/8] code + helpers"
 install -m 0755 "$SRC/vantage-console-serve.py"   "$LIB/"
 install -m 0644 "$SRC/sync-pair-payload.sh"       "$LIB/"
+install -m 0755 "$SRC/console-self-enrol.sh"      "$LIB/"
 install -m 0644 "$SRC/pins.sh"                    "$LIB/"
 install -m 0755 "$SRC/vantage-console-collect.py" "$LIB/"
 install -m 0755 "$SRC/console-enrol-server.sh"  /usr/local/bin/console-enrol-server

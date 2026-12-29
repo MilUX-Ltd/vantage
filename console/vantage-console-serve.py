@@ -120,7 +120,7 @@ AUTH_OPEN_PATHS = ("/login", "/healthz", "/api/health.json", "/favicon.svg",
 # estate machinery (baseline, deployment definitions, enrolling other boxes) and stays
 # blocked; these are the box's OWN settings and local build, so they are allowed. The set
 # grows as client-side local management does.
-CLIENT_SETUP_PATHS = ("/api/setup/instance", "/api/setup/password")
+CLIENT_SETUP_PATHS = ("/api/setup/instance", "/api/setup/password", "/api/setup/action-switch")
 
 
 def auth_configured():
@@ -19138,6 +19138,11 @@ def sweep_orphaned_jobs():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--key-scripts"]:
+        # for console-self-enrol: which script each key runs. Names only, no key material.
+        for _k, _s in sorted(_admin_key_scripts().items()):
+            print(_k, _s)
+        sys.exit(0)
     if len(sys.argv) > 1:
         sys.exit(password_command(sys.argv[1:]))
     sweep_orphaned_jobs()
