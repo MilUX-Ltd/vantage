@@ -3462,6 +3462,32 @@ def _job_write(job_id, rec):
     os.replace(tmp, meta)
 
 
+def is_dns_name(name):
+    """A dotted DNS name in lower case. Checked label by label: one pattern for the whole name
+    could be made to run for a very long time by a crafted one."""
+    labels = name.split(".")
+    return (len(name) <= 253 and len(labels) > 1
+            and all(re.fullmatch(r"[a-z0-9-]{1,63}", x) and x[0] != "-" and x[-1] != "-"
+                    for x in labels))
+
+
+# What a job must show once and never write down, such as a password it has just made. Held in
+# memory only, and dropped JOB_NOTE_SECONDS after it was made.
+_JOB_NOTES = {}
+JOB_NOTE_SECONDS = 1800
+
+
+def job_note(job_id, text):
+    _JOB_NOTES[job_id] = (_time.time(), text)
+
+
+def _job_note_for(job_id):
+    for k, (made, _) in list(_JOB_NOTES.items()):
+        if _time.time() - made > JOB_NOTE_SECONDS:
+            _JOB_NOTES.pop(k, None)
+    return (_JOB_NOTES.get(job_id) or (0, ""))[1]
+
+
 def job_status(job_id):
     if not re.fullmatch(r"j[0-9a-f]{12}", str(job_id or "")):
         return None
@@ -3479,6 +3505,9 @@ def job_status(job_id):
             rec["log"] = fh.read()
     except Exception:
         rec["log"] = ""
+    note = _job_note_for(job_id)
+    if note:
+        rec["log"] += "\n" + note + "\n"
     return rec
 
 
@@ -6372,7 +6401,10 @@ def start_setup_job(data, client, authed=False):
                                              {"bind": console_bind, "kiosk": kiosk},
                                              passphrase, True, client, passphrase_ok=authed)
                     if ccode == 200:
-                        say(log, cres.get("message", "console installed"))
+                        # this message carries the new console's password, so it is shown
+                        # with the log and never written into it
+                        job_note(job_id, cres.get("message", "console installed"))
+                        say(log, "console installed; how to sign in to it is at the end of this log")
                         say(log, "   this box can now run its own Vantage console; the "
                                  "operator on the box logs in to manage it locally.")
                         if kiosk == "yes":
@@ -18491,7 +18523,7 @@ class Handler(BaseHTTPRequestHandler):
             import urllib.parse as _up
             _q = _up.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
             _fq = (_q.get("fqdn", [""])[0] or "").strip().lower()
-            if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", _fq):
+            if not is_dns_name(_fq):
                 self._send(400, json.dumps({"error": "not a valid DNS name"}),
                            "application/json")
                 return

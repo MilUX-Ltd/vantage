@@ -96,6 +96,31 @@ class Password(unittest.TestCase):
         self.assertTrue(vc.auth_configured())
 
 
+class Jobs(unittest.TestCase):
+    def test_a_password_made_by_a_job_is_shown_and_never_written(self):
+        saved = vc.JOBS_DIR
+        vc.JOBS_DIR = os.path.join(TMP, "jobs")
+        self.addCleanup(setattr, vc, "JOBS_DIR", saved)
+        os.makedirs(vc.JOBS_DIR, exist_ok=True)
+        job = "j0123456789ab"
+        vc._job_write(job, {"job": job, "status": "done"})
+        with open(vc._job_paths(job)[0], "w") as fh:
+            fh.write("console installed\n")
+        vc.job_note(job, "Its password is made-up-pass-word")
+        self.assertIn("made-up-pass-word", vc.job_status(job)["log"])
+        for path in vc._job_paths(job):
+            with open(path) as fh:
+                self.assertNotIn("made-up-pass-word", fh.read())
+        vc._JOB_NOTES[job] = (0, "Its password is made-up-pass-word")
+        self.assertNotIn("made-up-pass-word", vc.job_status(job)["log"])
+
+    def test_dns_names(self):
+        for good in ("tak.example.org", "a.b", "x-1.example"):
+            self.assertTrue(vc.is_dns_name(good), good)
+        for bad in ("tak", "", "-a.org", "a-.org", "a..b", "a.b.", "a_b.org", "0-" * 5000 + ".org"):
+            self.assertFalse(vc.is_dns_name(bad), bad[:20])
+
+
 class Agents(unittest.TestCase):
     def test_password_actions_wait_for_a_person(self):
         for aid, action in vc.ACTIONS.items():
@@ -112,7 +137,7 @@ class Pages(unittest.TestCase):
                                           "action_targets": ["box"]}
         self.addCleanup(setattr, vc, "load_actions_config", saved)
         page = "".join(vc.render_deploy({"targets": [], "estate_result": "OK", "generated_at": ""}))
-        page = re.sub(r"<script>.*?</script>", "", page, flags=re.S)
+        page = "".join(part.split("</script>")[-1] for part in page.split("<script>"))
         self.assertIn("wz-target", page)       # the form itself, not the page without it
         self.assertNotRegex(page, r"\{(e|html|_\w+|_pki)[(.\[]")
 
