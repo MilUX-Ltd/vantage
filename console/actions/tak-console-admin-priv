@@ -27,7 +27,7 @@ if [[ "$op" == "keys" ]]; then
     # the health key plus one per action, minted on demand. The NAMES are the estate's
     # convention (id_ed25519 for the health poll, id_action_* for the rest); the promoting
     # console maps them to scripts, so that map stays in one place.
-    for k in id_ed25519 $(printf 'id_action_%s\n' logs svc certs cert revoke group cfgview \
+    for k in id_ed25519 $(printf 'id_action_%s\n' logs svc certs cert estateca revoke group cfgview \
              cfgbak credlist credfetch capass enrol loadout harden firewall cloudtak loadimg \
              vpn conmode kiosk destroy checker install_console provision upgrade pkgpush \
              authcon conadmin fedca feden fedconn fedgroups lerenew meshdeploy meshchan); do

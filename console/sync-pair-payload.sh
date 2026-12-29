@@ -37,7 +37,7 @@ if ! systemctl list-unit-files 'syncthing@*' 2>/dev/null | grep -q '^syncthing@'
   if [[ -z "$bin" ]]; then
     tgz=""
     for c in "/root/syncthing-linux-amd64-$PIN.tar.gz" "/var/lib/vantage-console/agent/store/software/syncthing-linux-amd64-$PIN.tar.gz" \
-             /home/USER/package-inbox/__PKG_SHA__.tgz; do
+             /home/takadmin/package-inbox/__PKG_SHA__.tgz; do
       [[ -f "$c" ]] && tgz="$c" && break
     done
     if [[ -n "$tgz" && "$tgz" == *package-inbox* ]]; then
@@ -60,9 +60,9 @@ After=network.target
 
 [Service]
 User=%i
+UMask=0002
 Environment=STNOUPGRADE=1
-Environment=STNODEFAULTFOLDER=1
-ExecStart=$bin serve --no-browser --no-restart --logflags=0 --home=/var/lib/%i/syncthing
+ExecStart=$bin serve --no-browser --no-restart --home=/var/lib/%i/syncthing
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
@@ -83,13 +83,19 @@ if [[ ! -f "$cfg" ]]; then
   id vaultsync >/dev/null 2>&1 || useradd --system --home-dir /var/lib/vaultsync --create-home --shell /usr/sbin/nologin vaultsync
   install -d -m 0750 -o vaultsync -g vaultsync /var/lib/vaultsync "$HOME_DIR"
   pw=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
-  sudo -u vaultsync "$bin" generate --home="$HOME_DIR" --no-default-folder --gui-user=vantage --gui-password="$pw" >/dev/null 2>&1
+  sudo -u vaultsync "$bin" generate --home="$HOME_DIR" --gui-user=vantage --gui-password="$pw" >/dev/null 2>&1 \
+    || err "the sharing engine could not write its first configuration"
 fi
 [[ -f "$cfg" ]] || err "the engine produced no configuration at $cfg"
 # hardening, in the file the engine reads at start: no discovery, relays, NAT or reporting;
 # the engine's own web page stays on loopback
 sed -i 's#<globalAnnounceEnabled>true#<globalAnnounceEnabled>false#; s#<localAnnounceEnabled>true#<localAnnounceEnabled>false#; s#<relaysEnabled>true#<relaysEnabled>false#; s#<natEnabled>true#<natEnabled>false#; s#<urAccepted>0<#<urAccepted>-1<#; s#<address>0.0.0.0:8384</address>#<address>127.0.0.1:8384</address>#' "$cfg"
 mkdir -p "$root"
+# a console on this box writes the vault too, so it joins the vault's group
+if id vantage-console >/dev/null 2>&1 && ! id -nG vantage-console | grep -qw vaultsync; then
+  usermod -aG vaultsync vantage-console
+  systemctl try-restart vantage-console-deployed.service 2>/dev/null || true
+fi
 chgrp -R vaultsync "$root" 2>/dev/null || true
 chmod -R g+rwX "$root" 2>/dev/null || true
 find "$root" -type d -exec chmod g+s {} + 2>/dev/null || true

@@ -116,8 +116,10 @@ below is for your *first* console only.
 below with nothing extra. A private box - a VPN- or tailnet-only server, or a deployable
 kit behind its own router - needs its TLS certificate arranged *before* the build; see
 [the certificate on private and offline boxes](#the-certificate-on-private-and-offline-boxes).
-And the build itself always needs internet access (a full system update and package
-installs), even for a kit that will operate offline ever after.
+A build started from the console needs internet access (a full system update and package
+installs), even for a kit that will operate offline ever after. To build with none at all, make
+an offline bundle first and run the provisioner by hand: see "Building a server with no
+internet at all" in [USER-GUIDE.md](USER-GUIDE.md).
 
 ## The certificate on private and offline boxes
 
@@ -276,7 +278,7 @@ Everything else lives in the same console:
 
 ## Connecting an AI assistant
 
-Vantage ships **an agent role and four skills**, so an AI you connect starts knowing the job
+Vantage ships **an agent role and a set of skills**, so an AI you connect starts knowing the job
 rather than improvising against a tool list. See **[AGENT.md](AGENT.md)** for the full list of
 what it can read, what it can do, and what it will never do, and **[MODELS.md](MODELS.md)** for
 what size of model the job actually needs.
@@ -284,7 +286,7 @@ what size of model the job actually needs.
 In short: `vantage-agent` reads your estate, diagnoses what is wrong, and either proposes the fix
 or carries it out, depending on the autonomy you set. It comes with `vantage-lessons`
 (diagnosis, and which signals are worth believing), `vantage-redteam` (a security review that
-changes nothing), `update-estate` (where you stand against a release) and `estate-brief` (the
+changes nothing), `updates` (where you stand against a release) and `estate-brief` (the
 standing brief it reads each session). They live in `agents/` and `skills/`, so you can read
 exactly what your agent has been told before you connect it.
 

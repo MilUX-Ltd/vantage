@@ -250,7 +250,7 @@ vault whose changes sync onward. **Graph view** draws the vault's shape - folder
 notes green, `[[wikilinks]]` between notes as warm links; click a note in the graph to
 open it.
 
-One folder is special: **Agent Context** seeds itself with three notes - Identity,
+One set of notes is special: **Agent Context**, on the AI Connections page, seeds itself with three notes - Identity,
 Standing Orders, About this estate - and every connected AI reads them before answering.
 Shaping your assistant is just editing notes.
 
@@ -341,7 +341,8 @@ route bills you for the AI itself - the model that thinks is always the one you 
 **The autonomy dial**, set per connection: **Observe** reads the estate and vault and
 changes nothing. **Propose** suggests gated actions that land on this page for you to
 run - the default, and the safest place to start. **Act** runs its allowed actions
-directly, every call audited under the connection's name.
+directly, every call audited under the connection's name. An action that asks for your
+operator password still waits here for you, whatever the level.
 
 **MCP socket** (works today): point any MCP-capable agent at the console - Claude Desktop
 or Claude Code from any machine that can reach this address; claude.ai and Cowork custom
@@ -486,13 +487,14 @@ command with your own values in it, refuses to show a command that still has a b
 and ends with the build plan you paste into Deploy.
 
 **One thing it will tell you plainly:** a box that cannot reach the internet *during the build*
-cannot be built from the console yet. Running disconnected afterwards is a different thing, and
+cannot be built from the console yet. Build it by hand from an offline bundle instead, as
+above. Running disconnected afterwards is a different thing, and
 is what the rest of this guide describes.
 
 ## Kiosk mode
 
 For a box with a screen. The kiosk boots the box straight into its own console, full
-screen, so powering it on lands on Vantage with nothing to log into. Install it and turn it
+screen, so powering it on lands on Vantage and asks only for that console's password. Install it and turn it
 on or off from the box's server page (Kiosk), or build it into a fresh box at Install time.
 
 **Getting out to a terminal.** The full-screen browser holds the keyboard, so the usual
@@ -514,4 +516,15 @@ Per-action keys with forced commands; two validation gates on the box's side; th
 operator password for anything that mints or reveals a secret; bootstrap keys destroyed
 on success; agent tokens hashed at rest, scoped by autonomy, revocable in one click; a
 sandboxed, unprivileged console process; everything audited. The console never phones
-home, fetches software for you, or talks to anything you did not point it at.
+home. It contacts GitHub for a new release only when you press Check, or when an agent you
+connected asks for the release position.
+
+**A console on a box has its own password.** Installing one from a box's server page shows a
+generated password once: write it down. A console with no password can only be claimed from the
+machine it runs on. If you lose the password, set a new one on that box:
+
+        sudo python3 /usr/local/lib/vantage-console/vantage-console-serve.py --set-password
+
+**Actions can be switched on and off** under Customisation, Actions. It takes the operator
+password. A fresh install starts with everything on except erasing a server, making a standby
+admin and authorising another console.

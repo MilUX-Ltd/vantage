@@ -135,6 +135,11 @@ mint_key() {
   chmod 600 "$kf"
   echo "  [key] minted $(basename "$kf")"
 }
+# Two enrolments started together both saw a missing key, and the second overwrote the pair
+# the first had already sent to its box. One at a time.
+install -d -m 700 /var/lib/console-setup
+exec 8>/var/lib/console-setup/.mint.lock
+flock 8
 mint_key "$KEYDIR/id_ed25519" "vantage-console-health"
 for k in "${!ACTION_SCRIPTS[@]}"; do
   mint_key "$KEYDIR/$k" "vantage-console-$k"
@@ -142,6 +147,7 @@ for k in "${!ACTION_SCRIPTS[@]}"; do
   [[ -x "/usr/local/bin/$s" ]] || die "missing /usr/local/bin/$s on the console box"
   [[ -n "${NO_PRIV[$s]:-}" || -x "/usr/local/bin/$s-priv" ]] || die "missing /usr/local/bin/$s-priv on the console box"
 done
+flock -u 8; exec 8>&-
 
 IDOPT=""
 if [[ -n "$IDENTITY" ]]; then
@@ -254,11 +260,11 @@ $SSH "$RSUDO bash -s" <<'EOF'
 set -euo pipefail
 useradd --system --create-home --shell /bin/bash takwatch 2>/dev/null || true
 useradd --system --create-home --shell /bin/bash takadmin 2>/dev/null || true
-install -d -m 700 -o takwatch -g takwatch /home/USER/.ssh
-install -d -m 700 -o takadmin -g takadmin /home/USER/.ssh
-touch /home/USER/.ssh/authorized_keys /home/USER/.ssh/authorized_keys
-chown takwatch:takwatch /home/USER/.ssh/authorized_keys; chmod 600 /home/USER/.ssh/authorized_keys
-chown takadmin:takadmin /home/USER/.ssh/authorized_keys; chmod 600 /home/USER/.ssh/authorized_keys
+install -d -m 700 -o takwatch -g takwatch /home/takwatch/.ssh
+install -d -m 700 -o takadmin -g takadmin /home/takadmin/.ssh
+touch /home/takwatch/.ssh/authorized_keys /home/takadmin/.ssh/authorized_keys
+chown takwatch:takwatch /home/takwatch/.ssh/authorized_keys; chmod 600 /home/takwatch/.ssh/authorized_keys
+chown takadmin:takadmin /home/takadmin/.ssh/authorized_keys; chmod 600 /home/takadmin/.ssh/authorized_keys
 EOF
 
 # ---------------------------------------------------------------- remote: sudoers + extras
@@ -415,7 +421,7 @@ echo "health check:   $H"
 case "$B" in
   *"Permission denied"*|*"Too many authentication failures"*|*"Host key verification failed"*)
     echo "boundary check: $B"
-    die "no action key authenticates as takadmin@$HOST, so provisioning cannot run. The keys were written but sshd will not accept them: check that /home/USER and its .ssh are owned by takadmin, that authorized_keys lines carry a key after 'restrict', and that sshd_config does not exclude takadmin (AllowUsers/AllowGroups)." ;;
+    die "no action key authenticates as takadmin@$HOST, so provisioning cannot run. The keys were written but sshd will not accept them: check that /home/takadmin and its .ssh are owned by takadmin, that authorized_keys lines carry a key after 'restrict', and that sshd_config does not exclude takadmin (AllowUsers/AllowGroups)." ;;
   *) echo "boundary check: $B   (an ERR refusal here is CORRECT)" ;;
 esac
 echo

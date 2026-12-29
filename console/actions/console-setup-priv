@@ -48,7 +48,7 @@ name="${1:-}"; shift || true
 # reading past the end and silently gets nothing, which is how "rotate" was accepted,
 # ignored, and reported as working.
 arg1="${1:-}"
-[[ "$op" =~ ^(keygen|userkey|test|enrol|push-deb|shred|have|rename|power|forget-host|instance|unenrol|set-password|self-authorize|vaultdir|tlscert|baseline|usb-copy|usb-import|usb-export|kiosk-exit|apply-release)$ ]] || deny "unknown operation"
+[[ "$op" =~ ^(keygen|userkey|test|enrol|push-deb|shred|have|rename|power|forget-host|instance|unenrol|set-password|action-switch|self-authorize|vaultdir|tlscert|baseline|usb-copy|usb-import|usb-export|kiosk-exit|apply-release)$ ]] || deny "unknown operation"
 [[ "$name" =~ ^[a-z0-9-]{1,24}$ ]] || deny "key name must match [a-z0-9-], max 24"
 key="$STORE/$name"
 install -d -m 700 -o root -g root /var/lib/console-setup "$STORE"
@@ -57,16 +57,31 @@ valid_dest() { [[ "$1" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$ ]]; }
 
 # ---- embedded python, defined FLAT at top level: heredocs inside case arms have
 # ---- bitten twice (stdin theft, and a runtime parse ghost); never again
-PY_SNIPPET_1='import json, re, sys
-d = json.load(open(sys.argv[1]))
-ok = (isinstance(d, dict) and re.fullmatch(r"[0-9a-f]{16}", str(d.get("salt", "")))
-      and re.fullmatch(r"[0-9a-f]{64}", str(d.get("sha256", ""))))
-if not ok:
-    raise SystemExit(1)
+PY_SNIPPET_1='import json, os
+# One operator password, one store: auth.json, scrypt. Older installs kept a second, faster
+# hash of the same password in actions.json, which anybody on the box could read.
 p = "/etc/vantage-console/actions.json"
 a = json.load(open(p))
-a["passphrase"] = {"salt": d["salt"], "sha256": d["sha256"]}
-json.dump(a, open(p, "w"), indent=2)'
+if a.pop("passphrase", None) is not None:
+    tmp = p + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(a, fh, indent=2)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, p)'
+PY_SNIPPET_SWITCH='import json, os, sys
+aid, want = sys.argv[1], sys.argv[2] == "on"
+p = "/etc/vantage-console/actions.json"
+a = json.load(open(p))
+on = [x for x in a.get("enabled", []) if x != aid]
+if want:
+    on.append(aid)
+a["enabled"] = on
+tmp = p + ".tmp"
+with open(tmp, "w") as fh:
+    json.dump(a, fh, indent=2)
+os.chmod(tmp, 0o644)
+os.replace(tmp, p)
+print("OK")'
 PY_SNIPPET_2='import json, sys, os
 name = sys.argv[1]
 found = False
@@ -335,8 +350,8 @@ push-deb)
     ;;
 set-password)
     # operator sign-in password: a base64 JSON scrypt record from the console. Validated
-    # for shape, written root-owned world-readable (it is a hash; the serve user must
-    # read it to verify logins).
+    # for shape, written root-owned and readable by the console's own group only: the serve
+    # user must read it to verify logins, and nobody else on the box needs to.
     blob="${1:-}"
     out=$(printf '%s' "$blob" | base64 -d 2>/dev/null | python3 -c '
 import json, re, sys
@@ -353,21 +368,31 @@ print(json.dumps({k: d[k] for k in ("scrypt","salt","n","r","p")}) if ok else "B
 ')
     [[ -n "$out" && "$out" != "BAD" ]] || deny "password record failed validation"
     install -d -m 755 /etc/vantage-console
-    printf '%s
-' "$out" > /etc/vantage-console/auth.json
-    chmod 0644 /etc/vantage-console/auth.json
-    # the same password confirms privileged actions: merge the salted digest into
-    # actions.json so a fresh install can mint users and run gated writes at once
-    pp="${2:-}"
-    if [[ -n "$pp" && -f /etc/vantage-console/actions.json ]]; then
-        pptmp=$(mktemp) || deny "mktemp failed"
-        printf '%s' "$pp" | base64 -d > "$pptmp" 2>/dev/null || true
-        python3 -c "$PY_SNIPPET_1" "$pptmp"  || { rm -f "$pptmp"; deny "passphrase record failed validation"; }
-        rm -f "$pptmp"
-        log "action passphrase aligned to operator password"
+    (umask 077; printf '%s\n' "$out" > /etc/vantage-console/auth.json.tmp) || deny "could not write the password record"
+    chown root:vantage-console /etc/vantage-console/auth.json.tmp || deny "this box has no vantage-console group"
+    chmod 0640 /etc/vantage-console/auth.json.tmp
+    mv -f /etc/vantage-console/auth.json.tmp /etc/vantage-console/auth.json
+    if [[ -f /etc/vantage-console/actions.json ]]; then
+        exec 9>/etc/vantage-console/.enrol.lock
+        flock 9
+        python3 -c "$PY_SNIPPET_1" || deny "the password is set, but its old copy in actions.json could not be removed"
     fi
     log "operator password set"
     echo "OK password set"
+    ;;
+action-switch)
+    # turn one catalogue action on or off for this console. The console checks the operator
+    # password and that the action exists; this end checks the shape and does the write.
+    aid="${1:-}"; want="${2:-}"
+    [[ "$aid" =~ ^[a-z][a-z0-9-]{1,40}$ ]] || deny "bad action id"
+    [[ "$want" =~ ^(on|off)$ ]] || deny "the switch is on or off"
+    [[ -f /etc/vantage-console/actions.json ]] || deny "this console has no action config"
+    exec 9>/etc/vantage-console/.enrol.lock
+    flock 9
+    out=$(python3 -c "$PY_SNIPPET_SWITCH" "$aid" "$want")
+    [[ "$out" == "OK" ]] || deny "could not change the action"
+    log "action-switch $aid $want"
+    echo "OK $aid $want"
     ;;
 unenrol)
     # remove a server from the console entirely: a box that was deleted, destroyed or

@@ -23,6 +23,7 @@
 # address is the intended posture; 0.0.0.0 is accepted but you are told what it means.
 # Idempotent: re-running updates code and leaves state and config alone.
 set -euo pipefail
+umask 022
 die() { echo "ERROR: $*" >&2; exit 2; }
 [[ $EUID -eq 0 ]] || die "run as root (sudo ./install-vantage.sh)"
 
@@ -127,8 +128,7 @@ install -d -m 0750 /var/lib/vantage-sync
 # from the running engine's own config where one exists; an existing key file is never touched.
 install -d -m 0750 /etc/vantage
 if [[ ! -s /etc/vantage/sync-api.key ]]; then
-    for cfg in /var/lib/vaultsync/syncthing/config.xml /home/USER/.local/state/syncthing/config.xml \
-               /home/USER/.config/syncthing/config.xml; do
+    for cfg in /var/lib/vaultsync/syncthing/config.xml; do
         [[ -r "$cfg" ]] || continue
         key=$(sed -n 's/.*<apikey>\([^<]*\)<\/apikey>.*/\1/p' "$cfg" | head -1)
         if [[ -n "$key" ]]; then
@@ -193,13 +193,19 @@ chmod 440 /etc/sudoers.d/vantage-console-setup
 visudo -c >/dev/null || die "sudoers validation failed"
 
 echo "==> [5/8] empty estate config (kept if present)"
+# Every everyday action is on from the start. Three stay off until the operator turns them on
+# (Customisation, Actions): erasing a box, and the two that hand this estate to another console.
 [[ -f "$ETC/targets.json" ]] || printf '{ "targets": [] }\n' > "$ETC/targets.json"
 [[ -f "$ETC/actions.json" ]] || cat > "$ETC/actions.json" <<'EOF'
 {
-  "enabled": ["provision-server", "provision-infratak", "upgrade-server",
-              "enrol-device", "issue-cert", "list-credentials", "fetch-credential",
-              "harden-plan", "harden-apply", "harden-revert", "set-loadout",
-              "firewall-plan", "firewall-apply"],
+  "enabled": ["tail-logs", "list-certs", "le-renew", "restart-service", "push-checker",
+              "provision-server", "update-cloudtak", "load-images", "console-mode", "kiosk",
+              "upgrade-server", "provision-infratak", "harden-plan", "harden-apply",
+              "harden-revert", "firewall-plan", "firewall-apply", "issue-cert", "enrol-device",
+              "estate-ca", "deploy-console", "vpn-status", "vpn-join", "vpn-leave",
+              "show-cert-password", "set-loadout", "list-credentials", "fetch-credential",
+              "view-coreconfig", "backup-coreconfig", "set-group", "revoke-cert",
+              "federation-ca", "federation-enable", "federation-connect", "federation-groups"],
   "targets": {}
 }
 EOF
@@ -274,11 +280,11 @@ if systemctl is-active --quiet vantage-console; then
     echo "     your own tak.gov account, fill in the server's public name, press Install."
     echo "  3. When it finishes you get a QR code - scan it with ATAK and the device"
     echo "     joins the map."
-    [[ "$BIND" == "127.0.0.1" ]] && {
+    if [[ "$BIND" == "127.0.0.1" ]]; then
         echo
         echo "Bound to loopback. To serve your VPN or tailnet address, re-run:"
         echo "  sudo ./install-vantage.sh --bind <that-address>"
-    }
+    fi
 else
     die "the console service did not start - journalctl -u vantage-console"
 fi
