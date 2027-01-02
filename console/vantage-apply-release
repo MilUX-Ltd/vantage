@@ -167,7 +167,8 @@ if [[ -f "$ROOT/console/actions/console-sync-priv" ]]; then
     mkdir -p "$ETC_VANTAGE" && chmod 0750 "$ETC_VANTAGE" 2>/dev/null || true
     # the engine's key, taken once from the running engine's own config; an existing key is never touched
     if [[ ! -s "$ETC_VANTAGE/sync-api.key" ]]; then
-        for _cfg in /var/lib/vaultsync/syncthing/config.xml; do
+        for _cfg in /var/lib/vaultsync/syncthing/config.xml /home/vaultsync/.local/state/syncthing/config.xml \
+                    /home/vaultsync/.config/syncthing/config.xml; do
             [[ -r "$_cfg" ]] || continue
             _key=$(sed -n 's/.*<apikey>\([^<]*\)<\/apikey>.*/\1/p' "$_cfg" | head -1)
             if [[ -n "$_key" ]]; then

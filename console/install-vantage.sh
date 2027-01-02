@@ -129,7 +129,8 @@ install -d -m 0750 /var/lib/vantage-sync
 # from the running engine's own config where one exists; an existing key file is never touched.
 install -d -m 0750 /etc/vantage
 if [[ ! -s /etc/vantage/sync-api.key ]]; then
-    for cfg in /var/lib/vaultsync/syncthing/config.xml; do
+    for cfg in /var/lib/vaultsync/syncthing/config.xml /home/vaultsync/.local/state/syncthing/config.xml \
+               /home/vaultsync/.config/syncthing/config.xml; do
         [[ -r "$cfg" ]] || continue
         key=$(sed -n 's/.*<apikey>\([^<]*\)<\/apikey>.*/\1/p' "$cfg" | head -1)
         if [[ -n "$key" ]]; then
@@ -278,7 +279,7 @@ if systemctl is-active --quiet vantage-console; then
     echo "  1. Set the operator password (the first screen - nothing else opens until"
     echo "     it is done)."
     echo "  2. The empty Overview IS the build screen: upload the TAK Server .deb from"
-    echo "     your own tak.gov account, fill in the server's public name, press Install."
+    echo "     your own tak.gov account, fill in the server's public name, press Build server."
     echo "  3. When it finishes you get a QR code - scan it with ATAK and the device"
     echo "     joins the map."
     if [[ "$BIND" == "127.0.0.1" ]]; then

@@ -3,11 +3,7 @@
 # Vantage Field Guide
 
 What the console does, screen by screen, and what happens underneath when you press the
-button, illustrated with the console's own screens. The build sequence (the welcome gate,
-the empty overview, the build running, the estate after it) was captured from a real
-end-to-end build on a fresh Ubuntu 22.04 box. The screens after it were captured on
-4 September 2026 from console 2.58.0 running against the reference estate, the same
-seven fictional servers the walkthrough uses, so they show the console as it is now.
+button. The screens are from console 2.71.0, captured on 2 January 2027 with made-up servers.
 
 Vantage is MilUX's operations console for a whole TAK estate: one place to build, watch,
 operate, upgrade and federate every TAK server you run, from a browser. It turns a fresh
@@ -22,89 +18,93 @@ Three ideas shape everything:
    locked to a forced command, handing one validated request to a privileged wrapper on the
    box that re-validates it again. Two gates, both on the box's side.
 3. **The operator sets the leash.** A connected AI reads the estate and the Knowledge
-   Vault, and does exactly as much as you allow: observe, propose (a human confirms), or
-   act - chosen per connection, changeable any time, everything audited.
+   Vault, and does exactly as much as you allow: look only, suggest (a person confirms), or
+   act by itself, chosen per connection, changeable any time, everything audited.
+
+## Finding your way round
+
+The mountain at the top of every page is the state of your servers. A **blue** sky means all is
+well, **amber** that something needs a look, **red** that a server is down, and **grey** that
+the console has not been able to check for a while. The sentence in it always says the same
+thing in words, so nobody has to read the colour.
+
+There are four tabs:
+
+| Tab | What is there |
+|---|---|
+| **Overview** | What needs doing, and your servers |
+| **Servers** | Every server, adding one, links between servers, updates, and the record of what was done |
+| **Knowledge** | Files, Notes and Sharing |
+| **Settings** | Password, AI assistants, what this console may do, details for new servers, role, colours |
+
+If you knew the older console: Deploy is **Add a server** on the Servers tab. Operations is the
+Servers tab. Federation is **Links between servers**. File store is **Files**, Knowledge Vault
+is **Notes**, and AI Connections and Customize are both under **Settings**. The old addresses
+still work.
 
 ## First run
 
-![The welcome gate on a fresh install: nothing else answers until the operator password exists.](assets/screens/01-the-welcome-gate-on-a-fresh-install-nothing-else.png)
-*The welcome gate on a fresh install: nothing else answers until the operator password exists.*
+![The first screen on a fresh install.](assets/screens/01-the-welcome-gate-on-a-fresh-install-nothing-else.png)
+*The first screen on a fresh install: choose the operator password.*
 
-![The empty Overview is the build screen: release, identity, first devices, one Install button.](assets/screens/02-the-empty-overview-is-the-build-screen-release-i.png)
-*The empty Overview is the build screen: release, identity, first devices, one Install button.*
+![The Overview before there is a server: the details a build needs, on one page.](assets/screens/02-the-empty-overview-is-the-build-screen-release-i.png)
+*The Overview before there is a server: the details a build needs, on one page.*
 
-![Mid-build: the running-build banner, and the enrolled box reporting honestly.](assets/screens/03-mid-build-the-estate-page-carries-the-running-bu.png)
-*Mid-build: the running-build banner, and the enrolled box reporting honestly.*
+The first screen asks you to choose the **operator password**, and nothing else is reachable
+until you do. It signs you in, and you are asked for it again before anything that cannot be
+undone. Three or four unrelated words make a strong one you can type. Forgotten it? Root on
+the box deletes `/etc/vantage-console/auth.json` and this screen returns.
 
-The console's first screen is the **welcome gate**: set the operator password and nothing
-else is reachable until you do. One password signs you in and confirms every dangerous
-action afterwards; the hint on screen is honest - length beats complexity, and a phrase of
-three or four unrelated words is strong and typeable. A **Sign out** control lives in the
-header from then on. Forgot it? Root on the box deletes `/etc/vantage-console/auth.json` and
-the welcome screen returns - root access is the recovery key, deliberately.
+Signed in, the empty Overview is where you build your first server. It needs:
 
-Signed in, the empty Overview **is** the build screen. Three numbered steps on one page:
-
-1. **The TAK Server release.** Upload the `.deb` from your own tak.gov account - TAK
-   software is licensed, so the release only ever enters Vantage as your deliberate
-   upload; the console never fetches or bundles it. A progress percentage keeps the large
-   file honest, and once a release is on the shelf the picker offers it to every later
+1. **The TAK Server file.** The `.deb` from your own tak.gov account. TAK Server is licensed,
+   so the console never fetches or includes it. Once uploaded it is offered to every later
    build and upgrade.
-2. **This server's identity.** The public DNS name devices will connect to (it becomes
-   the server's certificate), a certificate email for expiry notices, and the PKI
-   identity - organisation, unit, country. The moment you leave the name field, the
-   console checks DNS and tells you plainly: "resolves to this server", or a warning
-   naming the failure that would otherwise arrive twenty minutes into the build. An
-   optional certificate password protects every `.p12` the server will issue; leave it
-   blank and a strong one is generated (the console can reveal it later, gated).
-3. **First devices (optional).** Name and group per row; their enrolment QR codes are
-   minted the moment the build finishes.
+2. **The server's name.** The public name devices will connect to, an email address for
+   certificate notices, and the organisation details that go on its certificates. The console
+   checks the name as you leave the field and says whether it points at this machine. You can
+   set a certificate password or leave it blank to have a strong one made.
+3. **First handsets, if you want them.** Their QR codes are made when the build finishes.
 
-Press **Install TAK Server** (or **preview (dry run)** to watch every step with nothing
-changed). The build runs nine narrated stages - securing the operating system, installing
-the foundations, installing TAK Server, building its certificate authority, obtaining a
-trusted TLS certificate, starting it up - with plain-language narration as each stage
-turns. **Twenty to thirty minutes is normal**, most of it in the first stage (a full
-system update) and the last (TAK Server's first boot, quiet for up to fifteen minutes).
-The page says so up front, and refreshing is safe: the build continues on the server and
-the Overview carries a link back to the live log. If TAK Server is already running on the
-box, the console notices and offers **Enrol this box** instead - managing what you have,
-installing nothing.
+**Twenty to thirty minutes is normal**, most of it in the first stage (a full system update)
+and the last (TAK Server's first start, which can be quiet for fifteen minutes). You can
+refresh or leave: the build carries on, and the Overview links back to its log. If TAK Server
+is already running on the box, the console offers to look after it and installs nothing.
 
-When it finishes: QR codes for your first devices, on screen with Save buttons. Scan with
-ATAK and the device receives its own certificate from the server and appears on the map.
+When it finishes, scan a QR code with ATAK. The handset collects its own certificate and
+appears on the map.
 
 ## Overview
 
-![The estate after the build: one healthy server, checks green, the tile carrying its history strip.](assets/screens/05-the-estate-after-the-build-one-healthy-server-ch.png)
-*The estate after the build: one healthy server, checks green, the tile carrying its history strip.*
+![The Overview: what needs doing first, then each server in a line.](assets/screens/05-the-estate-after-the-build-one-healthy-server-ch.png)
+*The Overview: what needs doing first, then each server in a line.*
 
-One screen answering "is everything alright?": a verdict band, one tile per server with
-check counts and a 48-hour history strip, a drift banner when any component falls behind
-the software baseline, and the baseline table. An enrolled-but-unbuilt box shows Awaiting
-Build rather than a false failure. A populated estate refreshes itself in place; the
-first-run form never does - a form is not a monitor.
+**To do** comes first: each thing that needs a person, what happens if it is left, and one
+button that leads to it. Below it, **Your servers** lists each box with its state in words:
+Working, Needs a look, Cannot be reached, Turned off or Not built yet. The worst is at the top.
+A box waiting for its first build is never counted as a fault. **More** on a row opens its
+quick links and its software against the baseline.
 
 ## A server's page
 
-![A server's page: health in full, software against the baseline, modules, security posture, Add a device.](assets/screens/06-a-server-s-page-health-in-full-software-against-.png)
-*A server's page: health in full, software against the baseline, modules, security posture, Add a device.*
+![A server's page: what needs attention, then how each part is doing.](assets/screens/06-a-server-s-page-health-in-full-software-against-.png)
+*A server's page: what needs attention, then how each part is doing.*
 
-Everything about one box, every action pre-bound to it. In order: the display name (yours
-to change; the estate name stays the stable identifier), health checks in full, the
-software inventory against the baseline, modules, security posture - then the two panels
-the page exists for:
+Everything about one box, in five short sections: **Health**, **Handsets**, **Software**,
+**Security** and **Manage**. Health opens first, with anything wrong at the top and every check
+behind **Show all checks**. **Add a handset** is at the top of the page. A box with no TAK
+Server on it yet shows one thing instead: **Build this server**.
 
-**Turned off.** Beside the display name. Mark a box turned off when it goes into store:
+**Turned off.** Under Manage. Mark a box turned off when it goes into store:
 while it is turned off, this console does not report it as a fault for being absent, it is
-left out of the "needs attention" line, and its tile reads TURNED OFF. Nothing is done to
+left out of what needs doing, and its row reads Turned off. Nothing is done to
 the box, so it works whether the box is on, off or already gone, and one press marks it
 turned on again. The mark mutes absence only: if the box answers, its own verdict stands
 and the page says the mark and the box disagree, because a box that is on and failing is a
 fault wherever it is stored. The box running the console you are looking at is never offered
 the mark - a console cannot report its own box being down.
 
-**Add a handset.** The promoted card: name, group, confirm with the operator password, and
+**Add a handset.** Name, group, confirm with the operator password, and
 you get a QR code (with Save QR and Save iTAK line buttons) plus the device's one-time
 password. Groups matter: devices see only their own group's traffic.
 
@@ -122,25 +122,36 @@ read-and-reconcile pair. **Upgrade TAK Server** takes a package straight from th
 a picker that fills the name and checksum itself, and an upload control right on the card -
 then backs up CoreConfig, certificates and the database, installs in place, migrates the
 database (PostgreSQL major jumps included), and waits out the long first boot. A failed
-upgrade is recovered by pressing Run again; every step heals half-done state. **Housekeeping** sits at the bottom: the display name, whether the box is turned off, and
+upgrade is recovered by pressing Run again; every step heals half-done state. **Manage** holds the display name, whether the box is turned off, and
 **Remove this box from the estate** (password-gated, and it touches only the console's records, so
 it works whether or not the box still exists).
 
-## Deploy: growing the estate
+## Adding a server
 
-![The Deploy wizard: bootstrap access, package, identity, first users, and a button that says which mode it is in.](assets/screens/07-the-deploy-wizard-bootstrap-access-package-ident.png)
-*The Deploy wizard: bootstrap access, package, identity, first users, and a button that says which mode it is in.*
+![Adding a server: six short screens, one question at a time.](assets/screens/07-the-deploy-wizard-bootstrap-access-package-ident.png)
+*Adding a server: six short screens, one question at a time.*
 
-A deployment is a named record on the server, not page state: the strip above the wizard
-lists deployments in progress, and one click reopens a form exactly as left, with a
-running build's log reattached. Five steps: the box and how to reach it; the TAK package
-from the shelf; the server's identity; optional first users; then **Build the server for
-real** (tick **Dry run** to preview every step with nothing changed - the button says
-which it will do). The health profile speaks operator language: public cloud server,
-private network server, or deployable kit.
+Press **Add a server** on the Servers tab. There are six short screens:
 
-**Start by pasting the plan.** If the box was prepared with the pre-install planner, step 1's
-first field takes the line it gave you and fills in the name, label, address, admin user,
+1. **Machine.** This computer, a box that is already connected, or another machine.
+2. **TAK Server file.** Choose one you have uploaded, or upload it.
+3. **Name and certificate.** The name handsets connect to and who can reach it.
+4. **Extras.** CloudTAK, video and the rest. All optional.
+5. **Handsets.** Who connects first. Optional.
+6. **Check and build.** Everything you chose, on one page. Tick **Dry run** to see every step
+   with nothing changed. Nothing is built until you press the button here.
+
+**Next** says what is missing when something is. A deployment is saved on the console as you
+go, so an unfinished one can be reopened where you left it, and a running build's log
+reattaches. A box that is already connected needs its TAK Server file on that box before it
+can be built; the page says so.
+
+The build is staged and can be run again: finished stages are skipped. It refuses to install
+over a working TAK server. The script is sent fresh each time with its checksum, the box
+checks it before running it, and every value is checked again there.
+
+**Start by pasting the plan.** If the box was prepared with the pre-install planner, the first screen
+takes the line it gave you and fills in the name, label, address, admin user,
 posture and components at once. The console prints what it understood in plain language before
 anything is saved, so the code saves typing without ever acting unlooked at. The one field it
 deliberately leaves blank is the address this console must reach, because on a box that has
@@ -150,7 +161,7 @@ just joined a private network that address did not exist when the plan was made.
 admin user is root *or any passwordless-sudo user* - no need to enable root SSH. Choose a
 console-minted keypair and the wizard renders the exact placement command, already
 targeted (`ssh <user>@<address> '...'`), with a Copy button: run it from any machine that
-reaches the box, press **Test the connection**, and every step after is the browser.
+reaches the box, press **Test the connection**, and everything after is in the browser.
 (Uploading or pasting a key that already reaches the box works too - either way the key
 is held root-only, used for this build alone, and destroyed the moment a live run
 succeeds.) The package is pushed to the admin user's own home and verified by hash at
@@ -161,25 +172,26 @@ management - nothing installed, the bootstrap key shredded after enrolment. **Or
 infra-TAK instead** hands the box to the infra-TAK installer for a single-box stack that
 its own console then manages.
 
-## Operations
+## Servers
 
-![Operations: every box in the estate, the updates panel, and below, the audit log carrying the day's actual trail, denials and failures included.](assets/screens/08-operations-with-the-tak-server-group-open-real-a.png)
-*Operations with the TAK server group open - and below, the audit log carrying the day's actual trail, denials included.*
+![The Servers tab: every server, links between them, updates and the record.](assets/screens/08-operations-with-the-tak-server-group-open-real-a.png)
+*The Servers tab: every server, links between them, updates and the record.*
 
-The estate, and the trail of what has been done to it. Operations lists the same servers
-Overview does; open one and its own page carries the full action set, already bound to that
-box. A few quick links on each tile - Logs, Restart, Certificates, Add device - jump
-straight to the common ones.
+The same servers the Overview lists, with the same links, plus **Add a server**, **Links
+between servers**, **Updates** and the record of what has been done. Open a server to act on it.
 
-A box is the unit of work, so there is nothing to manage here but the servers themselves.
-Reads run on one click; writes state their consequence in a confirmation sentence and ask
-again; credential-minting actions require the operator password. Every run and refusal
-lands in the audit log below.
+**How actions work.** This is a list of known operations, never a remote shell. Each action is
+one reviewed, pinned script behind its own key. The console chooses when it runs, never what it
+does. It points out software that has fallen behind and waits for you to press the button;
+nothing here acts on its own. Reading runs on one click. Anything that changes a box says what
+it will do and asks again, and anything that makes or reveals a credential needs the operator
+password. Every run and every refusal is recorded. Adding an action is a deliberate job on the
+console box, described in `console/actions/`.
 
-## Federation
+## Links between servers (federation)
 
-![The federation map: external federates appear here as they are seen on the wire.](assets/screens/09-the-federation-map-with-one-server-external-fede.png)
-*The federation map: external federates appear here as they are seen on the wire.*
+![Links between servers, and the map.](assets/screens/09-the-federation-map-with-one-server-external-fede.png)
+*Links between servers, and the map.*
 
 The map shows managed servers, external federates seen on the wire, and the federation
 between them. Drag a node to arrange; drag the connect handle from one server to another
@@ -205,9 +217,9 @@ peers. A server with one federate and five recorded links shows one live link, n
 The mesh is not a console tab. Radios, trackers, channels, firmware and the map of what
 the gateway can hear belong to Mesh Manager, a standalone application that runs on the box
 carrying the gateway radio, with a screen of its own. A box running it shows a **Mesh
-Manager** link on its Overview tile and on its server page, beside CloudTAK's, on port 8093.
+Manager** link on its Overview row and on its server page, beside CloudTAK's, on port 8093.
 
-The Overview tile still shows the mesh line, and only when it has something honest to say:
+The Overview row still shows the mesh line, and only when it has something honest to say:
 a gateway that has forwarded traffic shows the node count; a running gateway that has never
 forwarded shows quiet, because a service being active proves nothing about a radio mesh.
 The proof that matters is a marker from a tracker on a client that signed in normally.
@@ -215,10 +227,10 @@ The proof that matters is a marker from a tracker on a client that signed in nor
 Mesh Manager installs with its own installer today; installing it from this console as a
 module, the way CloudTAK is, is the join still to come.
 
-## File store
+## Files
 
-![The File store: the uploaded TAK release on the tak-server shelf, with its checksum recorded.](assets/screens/10-the-file-store-the-uploaded-tak-release-on-the-t.png)
-*The File store: the uploaded TAK release on the tak-server shelf, with its checksum recorded.*
+![Files: folders for maps, mission packs, phone apps and TAK Server files.](assets/screens/10-the-file-store-the-uploaded-tak-release-on-the-t.png)
+*Files: folders for maps, mission packs, phone apps and TAK Server files.*
 
 The estate's shelf, browsed like a desktop file manager: shelf tabs (tak-server,
 mission-packs, map-packs, software) that stay put with the current one lit, sortable
@@ -227,15 +239,15 @@ toolbar - Download, Move, and a Delete that looks like what it is. Server packag
 sha256, size and architecture on arrival, and every push to a box is verified at both
 ends. Devices browse the same shelf directly: **/eud** is a read-only downloads page for
 phones and EUDs on the estate network - software, mission packs, map packs - with a QR on
-the File store page that opens it on a device.
+the Files page that opens it on a device.
 
-## Knowledge Vault
+## Notes: the Knowledge Vault
 
-![The Knowledge Vault after scaffolding the Deployment pack: templates above, the tree below.](assets/screens/11-the-knowledge-vault-after-scaffolding-the-deploy.png)
-*The Knowledge Vault after scaffolding the Deployment pack: templates above, the tree below.*
+![Notes: folders on the left, the note you picked on the right.](assets/screens/11-the-knowledge-vault-after-scaffolding-the-deploy.png)
+*Notes: folders on the left, the note you picked on the right.*
 
-![Graph view: the Deployment pack's shape, wikilinks drawn between notes.](assets/screens/12-graph-view-the-deployment-pack-s-shape-wikilinks.png)
-*Graph view: the Deployment pack's shape, wikilinks drawn between notes.*
+![How notes link together, drawn as a graph.](assets/screens/12-graph-view-the-deployment-pack-s-shape-wikilinks.png)
+*How notes link together, drawn as a graph.*
 
 The estate's knowledge, readable and writable in the console, and what a connected agent
 reads to answer "what do I need to know here?". An empty vault opens with **Start from a
@@ -250,7 +262,7 @@ vault whose changes sync onward. **Graph view** draws the vault's shape - folder
 notes green, `[[wikilinks]]` between notes as warm links; click a note in the graph to
 open it.
 
-One set of notes is special: **Agent Context**, on the AI Connections page, seeds itself with three notes - Identity,
+One set of notes is special: **Agent Context**, under Settings, AI assistants, seeds itself with three notes - Identity,
 Standing Orders, About this estate - and every connected AI reads them before answering.
 Shaping your assistant is just editing notes.
 
@@ -290,8 +302,8 @@ sentences you read.
 Vantage Deployed is the companion Android app. It carries a deployment's knowledge vault
 and its mission and map packs onto a phone or tablet, keeps them in step with the box over
 a signed link, and lets an operator read, search, edit and query the vault in the field,
-offline. Its source is under `deployed/`; the app itself reaches devices from the File
-store, never from the console over the wire.
+offline. Its source is under `deployed/`; the app itself reaches devices from
+Files, never from the console over the wire.
 
 **Enrol a handset.** The Sharing page ends with Handsets on this box: this is where handsets
 join the box. Enrol a device names it and the deployment or deployments it should carry, and mints
@@ -303,9 +315,9 @@ ends the binding when a deployment finishes; the device is refused from then on.
 
 **What a device receives.** Exactly its deployment's folder from the Knowledge Vault, at
 or below the content ceiling it was enrolled with, together with every pack shared to that
-deployment from the File store. What the handsets get, on the Sharing page, spells this out
-per handset. Sharing is decided where the content lives: a folder in the vault, and Shared to
-deployments on the File store. Nothing else on the box is visible to the device.
+deployment from Files. What the handsets get, on the Sharing page, spells this out
+per handset. Sharing is decided where the content lives: a folder in the vault, and **Packs
+shared now** on the Sharing page. Nothing else on the box is visible to the device.
 
 **On the handset**, the app opens on the vault's ways of working. Ask gives a grounded
 answer drawn from the notes the device holds, entirely offline; with an on-device model
@@ -330,21 +342,20 @@ the handset with no network at all, one file at a time. The signed link, the dep
 scope and the content ceiling hold the same over the mesh as over IP. The app is designed
 for landscape, because the device is expected to ride on the chest.
 
-## The Agent
+## AI assistants
 
-![AI Connections: what is connected first, then the three routes in, and the autonomy level a new connection gets.](assets/screens/13-the-agent-hub-the-autonomy-dial-explained-three-.png)
-*AI Connections: the autonomy dial explained, the connection routes, and the live activity feed below.*
+![AI assistants: what is connected, and how to connect one.](assets/screens/13-the-agent-hub-the-autonomy-dial-explained-three-.png)
+*AI assistants: what is connected, and how to connect one.*
 
-The AI Connections tab is a connection hub: you decide how AI connects and how much it may do. No
-route bills you for the AI itself - the model that thinks is always the one you bring.
+Under Settings. You choose how an assistant connects and how much it may do. Nothing here bills
+you for the AI: you bring your own.
 
-**The autonomy dial**, set per connection: **Observe** reads the estate and vault and
-changes nothing. **Propose** suggests gated actions that land on this page for you to
-run - the default, and the safest place to start. **Act** runs its allowed actions
-directly, every call audited under the connection's name. An action that asks for your
-operator password still waits here for you, whatever the level.
+**What it may do** is set for each connection. **Look only** reads the servers and notes and
+changes nothing. **Suggest, you confirm** puts suggestions on this page for you to run; it is
+the default. **Act by itself** runs the actions it is allowed, each one recorded under its name.
+An action that asks for your operator password still waits for you, whatever the setting.
 
-**MCP socket** (works today): point any MCP-capable agent at the console - Claude Desktop
+**Claude or another app** connects over MCP: point any MCP-capable agent at the console - Claude Desktop
 or Claude Code from any machine that can reach this address; claude.ai and Cowork custom
 connectors need the console on a public HTTPS address. Create a connection and the
 console mints a token - shown once, stored only as a hash, revocable - with the exact
@@ -353,30 +364,28 @@ wire anything. The tools an agent gets: estate health, server detail, credential
 only), the action catalogue, vault search and read, and its own standing context - plus
 propose or run, by autonomy.
 
-**API key**: paste an Anthropic-compatible key and a chat appears right on the page. The
+**Built-in chat (API key)**: paste an Anthropic-compatible key and a chat appears right on the page. The
 assistant reads the estate and the vault before answering, at the autonomy you set; the
 conversation is kept on the console, so a refresh loses nothing, and New conversation
 clears it deliberately. Your key, your cost, stored root-tight on the box.
 
-**Resident agent** (OpenClaw and kin) is the standing-assistant route for closed networks
+**Assistant on a server** is the standing-assistant route for closed networks
 and local models; it connects over MCP like any other, and the managed install is next on
 the roadmap.
 
-**Recent agent activity** at the bottom shows every tool call, proposal, act, connection
+**What they did**, at the bottom, shows every tool call, proposal, act, connection
 and revocation as it happens - the leash, visible.
 
-## Customize
+## Settings
 
-The gear, top right. Design is typeface and five colours - the whole console, its
-downloads page and its favicon follow. Console mode flicks this console between admin
-(full estate control) and client (manages only its own box); see Modes below. The PKI
-build defaults prefill every deploy, and you enter them once: a console installed from
-this one (Operations › Install a console) starts with the same design and defaults. AI
-assistant set-up lives on the AI Connections page, not here.
+Each setting is one line that says how it stands, with a button to change it: the password, AI
+assistants, which actions this console may run, the details used for new servers, this console's
+role, and its colours. The details are entered once and fill in every later build. A console
+installed from this one starts with the same colours and details.
 
 ## Vantage updates
 
-At the foot of Operations: what Vantage release this box runs, and what the public
+**Updates** on the Servers tab: what Vantage release this box runs, and what the public
 repository publishes. Press **Check GitHub for updates** and the console asks
 `MilUX-Ltd/vantage` what its current release is, then tells you whether you are on it.
 
@@ -389,7 +398,7 @@ version**, which moves faster as the product is built.
 A release declares what it ships in a `VERSIONS` manifest, so the panel does not stop at
 "a newer Vantage exists": it lists each component the release pins, what your baseline says,
 and which boxes are running something else. **Adopt this release as the baseline** sets the
-baseline to what the release ships, so the drift shown on Overview is measured against what
+baseline to what the release ships, so the drift shown on the Servers tab is measured against what
 is published rather than values typed in by hand. It changes no box.
 
 **Download this release to the shelf** fetches the published archive, checks it against the
@@ -409,7 +418,7 @@ pushes only the checker: installing a console rewrites the address a box listens
 is not something to guess for a box you configured deliberately, so the consoles on the boxes
 are left for you to redeploy one at a time from their own pages.
 
-**Copy it to a USB stick** writes the staged release onto a stick, and **File store > Import
+**Copy it to a USB stick** writes the staged release onto a stick, and **Files > Import
 software from a USB stick** takes it off again on the other side. A release carried in lands
 on the same shelf a downloaded one does, so installing it is the same act either way. That is
 what makes a box with no internet updatable rather than only rebuildable.
@@ -432,7 +441,7 @@ downloaded, only carried. Copy the whole folder to a stick, along with the Vanta
 **On the offline box**, with no network at any point:
 
 1. Install the console from the release archive, as above.
-2. Put the TAK Server package on the shelf: *File store > Import software from a USB stick*.
+2. Put the TAK Server package on the shelf: *Files > Import software from a USB stick*.
 3. Build, pointing the provisioner at the bundle:
 
         sudo vantage-tak-provision.sh --deb <takserver.deb> --offline-repo /media/usb/vantage-offline-<...>/apt ...
@@ -454,18 +463,18 @@ a connected box.
 The optional modules (CloudTAK, MediaMTX, offline maps, Node-RED, Ollama) still fetch what
 they need when they install, so leave them out of a disconnected build: declare the box's
 loadout as TAK Server only and its health checks will read "not fitted" rather than failing.
-They can be added later, from the Store, once the box has a connection or their artefacts
+They can be added later, from the server's page, once the box has a connection or their artefacts
 have been staged.
 
 ## Modes: admin and client
 
 One console build, one setting. **Admin** mode manages the whole estate: every enrolled
-box, Deploy, enrolment, Federation. **Client** mode manages only its own box: install and
+box, adding servers, enrolment and links between servers. **Client** mode manages only its own box: install and
 configure this box's own TAK Server, its certificates, groups, loadout, and its own
 settings, and nothing beyond it. A new install comes up in client mode; the estate console
 is admin.
 
-Change the mode under Customize (the gear). Switching it asks you to confirm, takes the
+Change it under Settings, This console's role. Switching it asks you to confirm, takes the
 operator password, and reloads so the new surface shows.
 
 **A standby admin** is more than a mode. On a box's server page, *Standby admin* gives that
@@ -484,7 +493,7 @@ the certificate, the Ubuntu install - is **`PRE-INSTALL.md`**, and
 **`PRE-INSTALL-PLANNER.html`** is that guide made interactive: one self-contained file that
 runs from a stick with no server and no internet. It takes your details once, prints every
 command with your own values in it, refuses to show a command that still has a blank in it,
-and ends with the build plan you paste into Deploy.
+and ends with the build plan you paste into Add a server.
 
 **One thing it will tell you plainly:** a box that cannot reach the internet *during the build*
 cannot be built from the console yet. Build it by hand from an offline bundle instead, as
@@ -529,6 +538,6 @@ A box's own console can run everyday actions on that box and on no other. It can
 box or hand it to another console. Building a server, updating the health checker and installing
 a console stay with the estate console.
 
-**Actions can be switched on and off** under Customisation, Actions. It takes the operator
+**Actions can be switched on and off** under Settings, What this console may do. It takes the operator
 password. A fresh install starts with everything on except erasing a server, making a standby
 admin and authorising another console.

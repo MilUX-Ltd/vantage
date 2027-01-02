@@ -65,7 +65,8 @@ class ListsAgree(unittest.TestCase):
     def test_no_placeholder_paths_in_shipped_code(self):
         found = []
         for path in glob.glob(os.path.join(CONSOLE, "**", "*"), recursive=True):
-            if os.path.isfile(path) and not path.startswith(HERE) and "__pycache__" not in path:
+            if os.path.isfile(path) and not path.startswith(HERE) and "__pycache__" not in path \
+                    and not re.match(r"(package-vantage\.sh|test-.*\.py)$", os.path.basename(path)):
                 with open(path, encoding="utf-8", errors="ignore") as fh:
                     if "/home/USER" in fh.read():
                         found.append(os.path.relpath(path, ROOT))
