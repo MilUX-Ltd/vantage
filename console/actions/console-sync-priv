@@ -65,6 +65,8 @@ PATHMAP = os.environ.get("VANTAGE_SYNC_PATHMAP", "/var/lib/vantage-sync/sync-pat
 LOG = os.environ.get("VANTAGE_SYNC_LOG", "/var/lib/vantage-sync/helper.log")
 CONFIG_CANDIDATES = [os.environ.get("VANTAGE_SYNC_CONFIG", ""),
                      "/var/lib/vaultsync/syncthing/config.xml",
+                     "/home/vaultsync/.local/state/syncthing/config.xml",
+                     "/home/vaultsync/.config/syncthing/config.xml",
                      "/var/lib/syncthing/.local/state/syncthing/config.xml"]
 TIMEOUT = 5
 B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"

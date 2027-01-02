@@ -32,11 +32,11 @@ import time as _time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.70.4"
+VERSION = "2.71.0"
 # Which VANTAGE RELEASE this build belongs to, which is not the console's own version above.
 # The public beta publishes as 0.9.x (Matt, 31 Aug 2026); the console keeps its own 2.x line.
 # The update check compares THIS against what the publish surface carries, never VERSION.
-VANTAGE_RELEASE = "0.9.68-beta"
+VANTAGE_RELEASE = "0.9.69-beta"
 VANTAGE_REPO = "MilUX-Ltd/vantage"
 STATE = os.environ.get("VANTAGE_CONSOLE_STATE", "/var/lib/vantage-console/state.json")
 HISTORY = os.environ.get("VANTAGE_CONSOLE_HISTORY", "/var/lib/vantage-console/history.ndjson")
@@ -64,11 +64,11 @@ INSTANCE_DEFAULTS = {
     "agent_name": "Agent",
     "agent_enabled": True,
     "console_mode": "admin",
-    "accent": "#B5B171",          # olive gold
-    "accent_warm": "#A35C17",     # burnt ochre - the mark's rays, the family gesture
-    "accent_2": "#D2C78D",        # light gold beige
-    "ink": "#F7F6EB",             # soft neutral
-    "band": "#113308",            # deep green
+    "accent": "#0E4A5C",          # buttons and links
+    "accent_warm": "#B9500F",     # the mark's rays
+    "accent_2": "#D6E6EA",        # the light partner, for tints
+    "ink": "#FFFFFF",             # the mark on a dark ground
+    "band": "#13232B",            # the mark on a light ground, and the favicon's ground
     # PKI build defaults are the OPERATOR'S identity, not the maker's: empty until the
     # instance sets them, so the Deploy wizard asks rather than assumes
     "org": "", "org_unit": "", "country": "", "state": "", "city": "",
@@ -76,9 +76,14 @@ INSTANCE_DEFAULTS = {
 }
 _INSTANCE_TEXT = ("product_name", "maker", "tagline", "agent_name",
                   "org", "org_unit", "state", "city")
+# The colours Vantage wore before the 2.71.0 refresh. Settings saves every colour it shows,
+# so a console whose operator only ever set an organisation has these written down. They mean
+# "left as it came", and must not hold an updated console in the old livery.
+_OLD_COLOURS = {"accent": "#b5b171", "accent_warm": "#a35c17", "accent_2": "#d2c78d",
+                "ink": "#f7f6eb", "band": "#113308"}
 _INSTANCE_COLOR = ("accent", "accent_2", "ink", "band", "accent_warm")
 # the typeface choices: self-contained stacks, no extra fetches. "standard" is the
-# built-in Manrope / Bai Jamjuree pairing; the others override the two tokens.
+# built-in Archivo; the others override the two tokens.
 FONT_STACKS = {
     "standard": None,
     "system": ('-apple-system,"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif',
@@ -273,21 +278,21 @@ def auth_required(path):
 def render_login(error=""):
     e = html.escape
     inst = load_instance()
-    doc = page_head(inst["product_name"] + " — sign in", inst)
-    doc.append("<main id=main class=wrap style='max-width:420px;margin-top:10vh'>")
+    doc = page_head("Sign in, " + inst["product_name"], inst)
+    doc.append("<main id=main class='wrap door'>")
     doc.append(f"<div style='display:flex;gap:12px;align-items:center;margin-bottom:18px'>"
                f"{brand_mark(inst, on='light')}<span class=brand style='font-size:22px'>"
                f"{e(inst['product_name'])}</span></div>")
-    doc.append("<form class=depcard method=post action=/login style='display:block'>"
-               "<label class=fl>Operator password"
+    doc.append("<form class=card method=post action=/login><h1 class=title>Sign in</h1>"
+               "<label class=fld>Operator password"
                "<input type=password name=password autofocus autocomplete=current-password required>"
                "</label>")
     if error:
         doc.append(f"<div class='banner stale' style='margin:10px 0'>{e(error)}</div>")
-    doc.append("<div class=fedpop-act><button class='a-go confirm' type=submit>Sign in</button>"
+    doc.append("<div class=setgo><button class='btn p big' type=submit>Sign in</button>"
                "</div></form>")
     doc.append(f"<p class=meta style='margin-top:14px'>{e(inst['product_name'])} {VERSION}. "
-               "Sessions last 12 hours; a console restart signs everyone out.</p>")
+               "You stay signed in for 12 hours.</p>")
     doc.append("</main></body></html>")
     return "".join(doc)
 
@@ -297,8 +302,8 @@ def render_unclaimed():
     and offers nothing to press."""
     e = html.escape
     inst = load_instance()
-    doc = page_head("No password yet — " + inst["product_name"], inst)
-    doc.append("<main id=main class=wrap style='max-width:560px;margin-top:7vh'>"
+    doc = page_head("No password yet: " + inst["product_name"], inst)
+    doc.append("<main id=main class='wrap door'>"
                "<h1 class=title>This console has no password yet</h1>"
                "<p class=doct>It will not open to the network until it has one. Do either of these:</p>"
                "<ul class=doct><li>On your main console, open this box and press "
@@ -314,30 +319,27 @@ def render_welcome():
     for someone new to TAK - it says what this is and why the password comes first."""
     e = html.escape
     inst = load_instance()
-    doc = page_head("Welcome — " + inst["product_name"], inst)
-    doc.append("<main id=main class=wrap style='max-width:560px;margin-top:7vh'>")
+    doc = page_head("Welcome, " + inst["product_name"], inst)
+    doc.append("<main id=main class='wrap door'>")
     doc.append(f"<div style='display:flex;gap:12px;align-items:center;margin-bottom:14px'>"
                f"{brand_mark(inst, on='light')}<span class=brand style='font-size:22px'>"
                f"{e(inst['product_name'])}</span></div>")
-    doc.append(f"<h2 class=title>Welcome</h2>"
-               "<p class=doct>This console builds and runs TAK servers - the mapping "
-               "and messaging backbone that ATAK and iTAK devices connect to. From here "
-               "you will install your first server, issue credentials to devices, and "
-               "watch everything's health in one place.</p>"
-               "<p class=doct><b>First: set the operator password.</b> It signs you in, "
-               "and the console asks for it again before anything dangerous. Until it is "
-               "set, nothing else is reachable.</p>")
-    doc.append("<form class=depcard id=wform style='display:block'>"
-               "<label class=fl>Operator password"
+    doc.append(f"<h1 class=title>Welcome</h1>"
+               "<p class=doct>From here you build a TAK server, connect handsets to it and see "
+               "that it is working.</p>"
+               "<p class=doct><b>First, choose a password.</b> It signs you in, and you are asked "
+               "for it again before anything that cannot be undone.</p>")
+    doc.append("<form class=card id=wform>"
+               "<label class=fld>Operator password"
                "<input type=password id=w-new minlength=12 autofocus "
                "autocomplete=new-password required>"
-               "<span class=hint>at least 12 characters. Length beats complexity: a "
-               "phrase of three or four unrelated words is strong and typeable.</span></label>"
-               "<label class=fl>Confirm password"
+               "<span class=hint>At least 12 characters. Three or four unrelated words "
+               "make a strong one you can type.</span></label>"
+               "<label class=fld style='margin-top:16px'>The same password again"
                "<input type=password id=w-new2 minlength=12 autocomplete=new-password required>"
                "</label>"
-               "<div class=fedpop-act><button class='a-go confirm' type=submit>"
-               "Set password and enter</button>"
+               "<div class=setgo><button class='btn p big' type=submit>"
+               "Set password and go in</button>"
                "<span id=w-res class=lib-status role=status style='margin-left:12px'></span>"
                "</div></form>")
     doc.append("""<script>(function(){
@@ -376,7 +378,8 @@ def load_instance():
                     inst[k] = v.strip()[:40]
             for k in _INSTANCE_COLOR:
                 v = raw.get(k)
-                if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v.strip()):
+                if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v.strip()) \
+                   and v.strip().lower() != _OLD_COLOURS[k]:
                     inst[k] = v.strip()
             if re.fullmatch(r"[A-Z]{2}", str(raw.get("country", ""))):
                 inst["country"] = raw["country"]
@@ -1372,7 +1375,8 @@ def agent_activity(limit=40):
         via = str(e.get("source", "") or "") + " " + str(e.get("client", "") or "")
         is_agent = (act in ("mcp-tool", "agent-connect", "agent-revoke", "agent-key",
                             "agent-autonomy", "agent-key-clear")
-                    or "mcp:" in via or "chat:" in via or "the admin box" in via)
+                    or "mcp:" in via or "chat:" in via or "local agent" in via
+                    or "the admin box" in via)   # what a local agent was recorded as before 0.9.68
         if not is_agent:
             continue
         rows.append(e)
@@ -4159,7 +4163,7 @@ def build_sync_share_installer(inputs):
         "install -d -m 0750 /var/lib/vantage-sync /etc/vantage\n"
         "[[ -f /var/lib/vantage-sync/sync-paths.json ]] || printf '{\"vault\": \"%s\"}\\n' \"$root\" > /var/lib/vantage-sync/sync-paths.json\n"
         "if [[ ! -s /etc/vantage/sync-api.key ]]; then\n"
-        "  for cfg in /var/lib/vaultsync/syncthing/config.xml; do\n"
+        "  for cfg in /var/lib/vaultsync/syncthing/config.xml /home/vaultsync/.local/state/syncthing/config.xml /home/vaultsync/.config/syncthing/config.xml; do\n"
         "    [[ -r \"$cfg\" ]] || continue\n"
         "    key=$(sed -n 's/.*<apikey>\\([^<]*\\)<\\/apikey>.*/\\1/p' \"$cfg\" | head -1)\n"
         "    [[ -n \"$key\" ]] && printf '%s\\n' \"$key\" | install -m 0600 -o root -g root /dev/stdin /etc/vantage/sync-api.key && break\n"
@@ -5924,7 +5928,12 @@ def setup_api(path, data, client):
         if not ok:
             return 400, {"error": out[:200]}
         host = (out.strip().splitlines() or ["this-box"])[-1].strip()
-        return 200, {"dest": "root@127.0.0.1", "host": host}
+        # a machine already on the books keeps its name: a preview adds it, and building it
+        # afterwards from the other page listed the same box twice
+        st, _ = load_state()
+        known = next((t.get("name") for t in (st or {}).get("targets", [])
+                      if t.get("link_host") in ("127.0.0.1", "localhost")), "")
+        return 200, {"dest": "root@127.0.0.1", "host": host, "known": known}
     if path == "/api/setup/action-switch":
         # which of the catalogue's actions this console offers. A real password check, not one
         # a session satisfies: turning on "Destroy" is as consequential as pressing it.
@@ -6552,971 +6561,1388 @@ def sam_chat(text, client):
 
 # ---------- rendering --------------------------------------------------------------------------
 # ---- BEGIN EMBEDDED FONTS (generated by build-fonts.py, do not hand-edit) ----
-# The console's three typefaces, latin subsets, SIL Open Font Licence 1.1.
+# The console's two typefaces, latin subsets, SIL Open Font Licence 1.1.
 # Licence text ships in console/fonts/ and the cut carries it; see
 # docs/THIRD-PARTY.md. Regenerate with: python3 console/build-fonts.py
 FONTS = {
-    "baijamjuree-400.woff2":
-        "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"
-        "xbJ7320pBsiGV7FXF9Z7AeJ7+KJ2+q8JUXWBlJP+BwPB78RObOdeuJe5O/Axr7y2G9Vb4Ac5IrGgnAKsp8UsqhVtps/nioqKp1HA"
-        "B1stIpCTuYxLp0HwVTaw2c8+Ou2xaSxYbGmFy0qYAPESMXXYUTvw+QsrZ8pfks+sRF+26mFSuBS8+/msBP3gnPynRS/yAgogjbek"
-        "oPVfBvBjyQKHc67vQJy57z46vt8/3+6cxbwVcHL2ytKq4zwJWVelxwMc1cZGm2l1ifU3FVZYsqqwrPSc/q1wXzK23522oL3uA9FM"
-        "X2yTPCa+If1yoMKyfu5VRcKZRH+oUius2jbF+5Wg2OIxNctMhkhPnJZrZG5C27JcgxtFRISFMqffi4mkK69ttLw08sJtbuK2XqUv"
-        "vfSVv4TMKxRp8kSSdytldX/W5i750iN9Y/PFA5EfpXIlbjIYwNfZESYeiHNhvTvUSCJkO2I3+LV0z+D4j+UVSIKEQU/4dHlCr9QG"
-        "ZdqSclHwsw0K++vKPNJXseOKuPz8OS0Io3SSLHgeFYhbzO8qba/K8zyinKP3bdXcoIoK8k/c+7o8IioCRTlPNgae7exU3W+6vR0q"
-        "8SHzXc7hxkbRZdN+f/Gb6bCPZB2zMTdrtpicLsRWfluxpRSrmV1bVmotKZLarS6IWPGvJ/eeXqvdJKsp8X7JK2h/rDSFlaV6P8oP"
-        "vIS9dKJMUFAz7am8gSHw2v09himGXgU21mqZuSezx9Jm+zH6PD3/NmH3Oz/awPJs3oelY+PnVa2VSv8yz8Q4uTpQzb+tqwH+/9N7"
-        "Ba6pZ0FljWeMlMNyH1Q28sn7Hy4DFrnW5Of/rd4MlYK7LgeDzxNAP0NnSfFNZHgFGZpBB0ICVek7KtU7ajX3/K9fFYuvFhWdDlBl"
-        "vTVn/G8hTk3cjk7yyATiav3I3xNxirf55wmpFYCld/5n0HTnPTwonCoUVlaJ6uosrd0itaBOWPDqzC+/u2MaBgq2JNVNOTdc9RcW"
-        "O61lrn8B2sGNm7od+1An1gpwLwI4s0TuJp3VWrUmrVnbo/YShze3RKq1ak2qmXi8ucUkrVVrUs2EjO6OO2fHzxPJVQOq1aC1ak1a"
-        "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",
-    "baijamjuree-500.woff2":
-        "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",
-    "baijamjuree-600.woff2":
-        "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",
-    "baijamjuree-700.woff2":
-        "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",
-    "manrope-var.woff2":
-        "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",
+    "archivo-var.woff2":
+        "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"
+        "/YakawrFSCaWnI6LGwmpZPu7Fti2lwlM4zBobYm0fELXFOTHMYSOkk75411QN6ohXdFe7gdVodwwTIVc8/zVopTXwyOzQ4p/tlJc"
+        "w5Zttte9Nttsk81ZK9iqea1xie7nK8CH7vD1B0vPNd7ZApnz8Lzrau5MpOuB79DkuxPnN8q868/+n2IL0hvAf0XWCCsqb0TTHESN"
+        "rvJKcm4MST4iedT773ZXsrI6KqqjaSwjqyIoa0XP1vJNGQ+6tf5kjwkPCUk7BJZbmSXjS1c09qDRfKg9j+V2Oi01T5wVC1lsK6Nm"
+        "PjLPbW4Tp4iPA78qSSbVkkCV5HzebhB+PK5Ejwsa4QnA6OZlpVhFwLtOahIWhLVVEZksNk5BX1rGQgaCSw3CWUJOD40KoLLGpkbS"
+        "Un7WHD2wcF910eAB9rjoI/XePHbZ/gfahrXj2aV9u+6Ypy06XUgfAYiwbed81OnCeqV2Dd8ZxyfzrYkwwagIKD1+KDmI7bjG/M0C"
+        "wDQtd6WvbINQlnSyx8wrwyHpi8MLLsDYiPxGKR1WUzEUmM9WLfnJBKCDp7zDgQlk6/57rw7D0EI/7CLOD8Zcnk4XwPoQQalLQu6G"
+        "1H48Yg4EjCQmv4P6tJu31LBELHmBsaNGgOfLU/Yqoo2XlLNDkJ4b4vY49TXICfAY1MVdLj6WILebdOyzRDWxZagzPy6mWbxyfcOY"
+        "dQPh7a2scWhrXOMnZFYqMp17XNlVFxAGwC5z1wUGD+U08qzaFvdVWylowSQvabzWgYMqaQL4xolahPPLG6hNuj0svdPo27P/FM9D"
+        "2OPjfYJcdRHK9eYlz2Xeeaz40Pw+sM4xXC2IbIdhzZNnRHwvoj5+BcKyvB4qQVUbVBMfOnlexrwHhpGAHW2OyoPWahKaXZcjYMZQ"
+        "g+nSJY2vLGvUmKfX208lssUBw9CsBCPDc6UyLzM1zlIPSvbKZBRQN6KQ1tY5o/SBWVwwhVAfRazB9/PaQcpXh4eVGKx4rWOSXQzH"
+        "qHbecskcbbFZFPBunDuiLqXSGL4slowis9OGJM3zFDEcmSnUWLxsNvb9bRup7BjnftVtThraOKBUU7TUmORc8DSOzn2zU3HDgLW8"
+        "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",
     "robotomono-var.woff2":
         "d09GMgABAAAAAH/wABEAAAAAxcwAAH+JAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHDQ/SFZBUi8GYD9TVEFUgRwnHgCETi9qEQgK"
         "gZsA+gILg0oAMIHQWgE2AiQDg0oEIAWIGAeEYRtVshWqWzrkQu0EZs5nTX39Nopg4wBoB362oyjZrETz//cFtWLscKzlHh4zSyiR"
@@ -7956,7 +8382,7 @@ FONTS = {
         "hxat2nVoM+lnXXro/Oo718Qa0KRZi4PeBOMthH/lKdAYXEKJJJZEUskkl4pUuRiOtIa/a3PM889NLngvP7Tx90de6fM/dBapWjUm"
         "n6V7DtDs3bbvX21ZunD1oXVVXjsOqfjtquXYU5irhX8VGXwsiEViMYhrQvQQiRvkJ3MlAA==",
 }
-# 6 fonts, 101 KB decoded
+# 2 fonts, 132 KB decoded
 # ---- END EMBEDDED FONTS ----
 
 
@@ -7979,301 +8405,247 @@ CSS = """
    an @import that fails leaves the console in Helvetica without saying so. The files
    are embedded in this program (build-fonts.py) so every install path carries them,
    and served from /fonts/ so a browser fetches each once. SIL OFL 1.1, see
-   docs/THIRD-PARTY.md. Manrope and Roboto Mono are variable: one file, all weights. */
-@font-face{font-family:'Bai Jamjuree';font-style:normal;font-weight:400;font-display:swap;
- src:url(/fonts/baijamjuree-400.woff2) format('woff2')}
-@font-face{font-family:'Bai Jamjuree';font-style:normal;font-weight:500;font-display:swap;
- src:url(/fonts/baijamjuree-500.woff2) format('woff2')}
-@font-face{font-family:'Bai Jamjuree';font-style:normal;font-weight:600;font-display:swap;
- src:url(/fonts/baijamjuree-600.woff2) format('woff2')}
-@font-face{font-family:'Bai Jamjuree';font-style:normal;font-weight:700;font-display:swap;
- src:url(/fonts/baijamjuree-700.woff2) format('woff2')}
-@font-face{font-family:'Manrope';font-style:normal;font-weight:200 800;font-display:swap;
- src:url(/fonts/manrope-var.woff2) format('woff2-variations')}
+   docs/THIRD-PARTY.md. Both are variable: one file carries every weight and width. */
+@font-face{font-family:'Archivo';font-style:normal;font-weight:100 900;font-stretch:62% 125%;
+ font-display:swap;src:url(/fonts/archivo-var.woff2) format('woff2-variations')}
 @font-face{font-family:'Roboto Mono';font-style:normal;font-weight:100 700;font-display:swap;
  src:url(/fonts/robotomono-var.woff2) format('woff2-variations')}
 *{box-sizing:border-box}
 :root{
- --forest:#113308;--forest-deep:#0A1F05;--forest-soft:#1F4214;
- --gold:#B5B171;--gold-warm:#C9C589;--gold-deep:#8E8A55;--gold-light:#D2C78D;
- --blue:#586F7C;--clay:#A35C17;
- --paper:#F7F6EB;--paper2:#E5E2C9;--rule:#DDDAC4;--rule2:#C0BCA2; --btn-edge:#687855;
- --ink:#1A1A1A;--ink2:#4A4A47;--ink3:#5C5C55;
- --bg:var(--paper);--card:#fff;--fg:var(--ink);--fg2:var(--ink2);--mute:var(--ink3);--line:var(--rule);
- --hdr-fg:var(--paper);--hdr-mute:rgba(247,246,235,.62);
- --ok:#2f6b2a;--ok-b:#2f6b2a17;--warn:#A35C17;--warn-b:#A35C1717;--warn-ink:#7A4411;
- --fail:#98311f;--fail-b:#98311f17;--off:#586F7C;--off-b:#586F7C17;
- --acc:#6E6A3E;--bh:var(--paper2);--hover:var(--paper2);--code-bg:var(--paper2);--code-fg:var(--forest);--chip-fg:#fff;--focus:#113308;
- --r-card:6px;--r-sm:4px;--r-pill:999px;
- --shadow:0 1px 2px rgba(17,51,8,.05),0 1px 1px rgba(17,51,8,.03);
- --font-display:"Manrope","Helvetica Neue",Helvetica,Arial,sans-serif;
- --font-sans:"Bai Jamjuree","Helvetica Neue",Helvetica,Arial,sans-serif;
+ --paper:#eef2f3;--paper2:#e6ecee;--rule:#d5dfe3;--rule2:#788b94;--btn-edge:#788b94;
+ --ink:#13232b;--ink2:#33464f;--ink3:#4b5c64;
+ --gold:#0e4a5c;--gold-light:#ffffff;--act:#0e4a5c;--act2:#16627a;--blue:#3f6474;
+ --bg:var(--paper);--card:#ffffff;--fg:var(--ink);--fg2:var(--ink2);--mute:var(--ink3);--line:var(--rule);
+ --ok:#1f7344;--ok-b:#1f734417;--warn:#a85208;--warn-b:#a8520817;--warn-ink:#84420a;
+ --fail:#a8321d;--fail-b:#a8321d14;--off:#5b6f79;--off-b:#5b6f7917;
+ --acc:#0e4a5c;--bh:#f4f7f8;--hover:#e9eff1;--code-bg:#e3eaed;--code-fg:#13323d;--chip-fg:#ffffff;--focus:#0e4a5c;
+ --accent:var(--acc);--muted:var(--mute);--sunk:var(--bh);--panel:var(--bh);--flag:var(--warn-ink);--flag-fill:var(--warn-b);
+ --r-card:10px;--r-sm:8px;--r-pill:999px;
+ --shadow:none;
+ --font-display:"Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;
+ --font-sans:"Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;
+ --font-body:var(--font-sans);
  --font-mono:"Roboto Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){
- --bg:#0d1108;--card:#141a0e;--fg:#ece9d6;--fg2:#c6c5b1;--mute:#8f9682;--line:#2a301f;
- --gold:#c9c589;--acc:#c9c589;--blue:#9fb2ba;--bh:#10160b;--hover:#1a2113;--code-bg:#1a2113;--code-fg:#c9c589;--chip-fg:#0A1F05;--focus:#c9c589;
- --ok:#7fa96f;--ok-b:#7fa96f1f;--warn:#cf913f;--warn-b:#cf913f1f;--warn-ink:#e6b073;
- --fail:#d97a63;--fail-b:#d97a631f;--off:#7d8c85;--off-b:#7d8c851f;--shadow:none;--btn-edge:#8E9A63;}}
+ --bg:#0f171b;--card:#172227;--fg:#e6edef;--fg2:#b4c2c8;--mute:#9aabb3;--line:#2b3b42;--rule2:#5d727b;
+ --gold:#8fc3d4;--gold-light:#ffffff;--acc:#8fc3d4;--act:#1f6f87;--act2:#2a839e;--blue:#9fc0cc;--bh:#1b282e;--hover:#213037;--code-bg:#0b1215;--code-fg:#cfe0e6;--chip-fg:#0f171b;--focus:#8fc3d4;
+ --ok:#6fc08d;--ok-b:#6fc08d1f;--warn:#e0a35c;--warn-b:#e0a35c1f;--warn-ink:#ecb878;
+ --fail:#f0937f;--fail-b:#f0937f1f;--off:#8a9ca4;--off-b:#8a9ca41f;--shadow:none;--btn-edge:#8a9ca4;}}
 :root[data-theme=dark]{
- --bg:#0d1108;--card:#141a0e;--fg:#ece9d6;--fg2:#c6c5b1;--mute:#8f9682;--line:#2a301f;
- --gold:#c9c589;--acc:#c9c589;--blue:#9fb2ba;--bh:#10160b;--hover:#1a2113;--code-bg:#1a2113;--code-fg:#c9c589;--chip-fg:#0A1F05;--focus:#c9c589;
- --ok:#7fa96f;--ok-b:#7fa96f1f;--warn:#cf913f;--warn-b:#cf913f1f;--warn-ink:#e6b073;
- --fail:#d97a63;--fail-b:#d97a631f;--off:#7d8c85;--off-b:#7d8c851f;--shadow:none;--btn-edge:#8E9A63;}
+ --bg:#0f171b;--card:#172227;--fg:#e6edef;--fg2:#b4c2c8;--mute:#9aabb3;--line:#2b3b42;--rule2:#5d727b;
+ --gold:#8fc3d4;--gold-light:#ffffff;--acc:#8fc3d4;--act:#1f6f87;--act2:#2a839e;--blue:#9fc0cc;--bh:#1b282e;--hover:#213037;--code-bg:#0b1215;--code-fg:#cfe0e6;--chip-fg:#0f171b;--focus:#8fc3d4;
+ --ok:#6fc08d;--ok-b:#6fc08d1f;--warn:#e0a35c;--warn-b:#e0a35c1f;--warn-ink:#ecb878;
+ --fail:#f0937f;--fail-b:#f0937f1f;--off:#8a9ca4;--off-b:#8a9ca41f;--shadow:none;--btn-edge:#8a9ca4;}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-sans);
- font-size:15px;line-height:1.55;font-weight:400;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.wrap{max-width:1180px;margin:0 auto;padding:0 22px 56px}
+ font-size:16px;line-height:1.5;font-weight:400;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font-family:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 22px 56px}
 .mono{font-family:var(--font-mono)}
-/* forest header, the signature MilUX surface, with the website's gold cross-hatch:
-   faint horizontal + vertical gold lines on a square grid (--hatch-cell), NOT diagonal */
-header{position:sticky;top:0;z-index:5;background:var(--forest);color:var(--hdr-fg);
- border-bottom:3px solid var(--gold);overflow:hidden;--hatch-cell:32px}
-header:before{content:"";position:absolute;inset:0;pointer-events:none;
- background-image:linear-gradient(rgba(181,177,113,.10) 1px,transparent 1px),
-  linear-gradient(90deg,rgba(181,177,113,.10) 1px,transparent 1px);
- background-size:var(--hatch-cell) var(--hatch-cell)}
-.head{position:relative;max-width:1180px;margin:0 auto;padding:15px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.mark{height:36px;width:auto;display:block;flex:0 0 auto;margin:-4px 0}
-.eyebrow-h{font-family:var(--font-display);font-weight:600;font-size:11px;letter-spacing:.16em;
- text-transform:uppercase;color:var(--gold);opacity:.92}
+/* The header is a real skyline, Pen y Fan from the north, and its sky says how things
+   are: blue working, amber needs a look, red something is down, grey nothing to report.
+   The words under it always say the same thing, so nobody has to read a colour. Each
+   state is a set of tokens; the drawing itself is one SVG for every page. */
+header{position:relative;overflow:hidden;color:var(--on-sky);background:var(--r6);
+ --on-sky:#0f1f27;--rays:#b9500f;--chipbg:#ffffff66;
+ --s0:#a9b8c1;--s1:#dbe2e5;--s2:#eef1f2;
+ --r1:#bcc8cd;--r2:#9dadb4;--r3:#798c95;--r4:#566a74;--r5:#374b55;--r6:#22343d}
+header.sky-ok{--s0:#8fb9cf;--s1:#d8e7ea;--s2:#eef3ef;
+ --r1:#abc6cc;--r2:#85abb5;--r3:#5b8996;--r4:#386a78;--r5:#244d5b;--r6:#173642}
+header.sky-warn{--s0:#a9917b;--s1:#eec489;--s2:#f8e2bd;
+ --r1:#d6ae7c;--r2:#ba9166;--r3:#967458;--r4:#6f5848;--r5:#4a3e39;--r6:#2f2a2a}
+header.sky-bad{--on-sky:#fff;--rays:#f3b07a;--chipbg:#00000033;--s0:#7d3b36;--s1:#c95a45;--s2:#eca588;
+ --r1:#bf6451;--r2:#a65246;--r3:#854139;--r4:#64302c;--r5:#431f20;--r6:#2a1517}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) header{--on-sky:#f2f6f7;--rays:#f0a368;--chipbg:#00000033;--s0:#182126;--s1:#2c3b43;--s2:#4c5f68;--r1:#43545c;--r2:#38474f;--r3:#2d3a41;--r4:#232e34;--r5:#1a2328;--r6:#131a1e}
+ :root:not([data-theme=light]) header.sky-ok{--s0:#0f2836;--s1:#1d4356;--s2:#3a6b7d;--r1:#315c6d;--r2:#274d5d;--r3:#1e3f4d;--r4:#17323e;--r5:#11262f;--r6:#0d1c23}
+ :root:not([data-theme=light]) header.sky-warn{--s0:#2a2018;--s1:#5c4224;--s2:#a87434;--r1:#8a6131;--r2:#6e4d29;--r3:#543b22;--r4:#3d2c1c;--r5:#291f17;--r6:#191512}
+ :root:not([data-theme=light]) header.sky-bad{--s0:#2b100e;--s1:#6b241c;--s2:#b04a35;--r1:#8f3a2b;--r2:#722d23;--r3:#57231d;--r4:#3f1a17;--r5:#2a1312;--r6:#1a0e0e}}
+:root[data-theme=dark] header{--on-sky:#f2f6f7;--rays:#f0a368;--chipbg:#00000033;--s0:#182126;--s1:#2c3b43;--s2:#4c5f68;--r1:#43545c;--r2:#38474f;--r3:#2d3a41;--r4:#232e34;--r5:#1a2328;--r6:#131a1e}
+:root[data-theme=dark] header.sky-ok{--s0:#0f2836;--s1:#1d4356;--s2:#3a6b7d;--r1:#315c6d;--r2:#274d5d;--r3:#1e3f4d;--r4:#17323e;--r5:#11262f;--r6:#0d1c23}
+:root[data-theme=dark] header.sky-warn{--s0:#2a2018;--s1:#5c4224;--s2:#a87434;--r1:#8a6131;--r2:#6e4d29;--r3:#543b22;--r4:#3d2c1c;--r5:#291f17;--r6:#191512}
+:root[data-theme=dark] header.sky-bad{--s0:#2b100e;--s1:#6b241c;--s2:#b04a35;--r1:#8f3a2b;--r2:#722d23;--r3:#57231d;--r4:#3f1a17;--r5:#2a1312;--r6:#1a0e0e}
+.sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sky .g0{stop-color:var(--s0)}.sky .g1{stop-color:var(--s1)}.sky .g2{stop-color:var(--s2)}
+.sky .p1{fill:var(--r1)}.sky .p2{fill:var(--r2)}.sky .p3{fill:var(--r3)}
+.sky .p4{fill:var(--r4)}.sky .p5{fill:var(--r5)}.sky .p6{fill:var(--r6)}
+.hin{position:relative;max-width:1180px;margin:0 auto;padding:0 22px;min-height:214px;
+ display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:10px;min-height:66px}
+.mark{height:34px;width:auto;display:block;flex:0 0 auto}
+header:not(.own) .mark .mk-b{fill:var(--on-sky)}header:not(.own) .mark .mk-r{fill:var(--rays)}
 .spacer{flex:1}
-.checked{font-family:var(--font-mono);color:var(--hdr-mute);font-size:11.5px;text-align:right;line-height:1.5}
-.checked b{color:var(--hdr-fg);font-weight:500}
-.verdict{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;
- font-size:12px;letter-spacing:.1em;padding:6px 13px;border-radius:var(--r-pill);color:var(--chip-fg)}
-.verdict .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
-.v-BUILD{background:#B5B171;color:#113308}.v-OK{background:var(--ok)}.v-WARN{background:var(--warn)}.v-FAIL,.v-UNREACHABLE{background:var(--fail)}
-.v-OFFLINE,.v-UNKNOWN{background:var(--off)}
+.themebtn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:36px;height:36px;
+ padding:0 11px;border:1px solid currentColor;border-radius:8px;background:var(--chipbg);color:inherit;
+ font:600 15px var(--font-sans);text-decoration:none;cursor:pointer}
+.themebtn:hover{text-decoration:underline}
+.themebtn:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.say{flex:1;display:flex;align-items:flex-end;color:#fff;font-family:var(--font-display);font-weight:650;
+ font-stretch:108%;font-size:30px;line-height:1.15;letter-spacing:-.01em;margin:22px 0 6px;min-width:0}
+.say span{text-shadow:0 1px 10px #0006;overflow-wrap:anywhere}
+.topnav{display:flex;flex-wrap:wrap;gap:0 4px;margin-left:-14px}
+.brand{font-family:var(--font-display);font-weight:700;font-stretch:112%;font-size:23px;letter-spacing:-.01em;
+ color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:10px}
+.topnav a{color:#eef4f5;font:600 16px var(--font-sans);padding:9px 14px 10px;text-decoration:none;
+ border-bottom:3px solid transparent}
+.topnav a:hover{border-bottom-color:#ffffff88}
+.topnav a.on{color:#fff;border-bottom-color:#fff}
+.topnav a:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+@media(max-width:640px){.hin{min-height:190px;padding:0 16px}.say{font-size:24px}
+ .topnav{margin-left:-10px;flex-wrap:nowrap}.topnav a{padding:9px 10px 10px;font-size:15px}.wrap{padding:18px 16px 44px}
+ .outword-t{display:none}}
 /* banners */
-.banner{margin:18px 0 0;padding:12px 15px;border-radius:var(--r-card);font-size:13.5px;display:flex;gap:10px;align-items:flex-start}
-.banner b{font-family:var(--font-display);font-weight:700;letter-spacing:.03em;text-transform:uppercase;font-size:12px}
+.banner{margin:18px 0 0;padding:12px 15px;border-radius:var(--r-card);font-size:14px;display:flex;gap:10px;align-items:flex-start}
+.banner b{font-family:var(--font-display);font-weight:700;font-size:13.5px}
 .banner.stale{background:var(--fail-b);border:1px solid var(--fail);color:var(--fail)}
 .banner.drift{background:var(--warn-b);border:1px solid var(--warn);color:var(--warn-ink)}
 /* section eyebrow */
-.sec-eye{font-family:var(--font-display);font-size:11px;font-weight:600;letter-spacing:.16em;
- text-transform:uppercase;color:var(--acc);margin:24px 0 10px}
-/* board */
-/* tiles are separate rounded cards now, each expandable to its on-box software vs baseline */
-.board{display:grid;gap:12px;align-items:start;
- grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;
- border-top:3px solid var(--off);color:inherit;display:block}
-.tile.OK{border-top-color:var(--ok)}.tile.WARN{border-top-color:var(--warn)}
-.tile.FAIL,.tile.UNREACHABLE{border-top-color:var(--fail)}.tile.OFFLINE{border-top-color:var(--off)}
-.tile.BUILD{border-top-color:var(--gold)}
-.peer-tile{padding:15px 16px}
-.tile>summary{list-style:none;cursor:pointer;padding:15px 16px;display:block}
-.tile>summary::-webkit-details-marker{display:none}
-details.tile>summary:before,details.tile[open]>summary:before{content:none}
-.tile>summary:hover{background:var(--hover)}
-.tile>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.tile .t1{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.tile .nm{font-family:var(--font-display);font-weight:600;font-size:14px;letter-spacing:.01em}
-.tile .sub{font-family:var(--font-mono);color:var(--mute);font-size:11px;margin-top:2px}
-.tile-toggle{display:flex;align-items:center;gap:7px;margin-top:11px;color:var(--mute);
- font:600 10px var(--font-display);letter-spacing:.08em;text-transform:uppercase}
-.tile-toggle .chev{width:6px;height:6px;border-right:2px solid var(--mute);
- border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s;flex:0 0 auto}
-details.tile[open]>summary .tile-toggle .chev{transform:rotate(45deg)}
-.tile-body{padding:0 16px 16px;border-top:1px solid var(--line)}
-.tinv{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:12px}
-.tinv th{text-align:left;font:600 10px var(--font-display);letter-spacing:.06em;
- text-transform:uppercase;color:var(--mute);padding:5px 8px;border-bottom:1px solid var(--line)}
-.tinv td{padding:5px 8px;border-bottom:1px solid var(--line);font-family:var(--font-mono)}
+.sec-eye{font-family:var(--font-display);font-size:13px;font-weight:600;color:var(--acc);margin:24px 0 10px}
+.tinv{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:12px}
+.tinv th{text-align:left;font:600 13px var(--font-display);color:var(--mute);padding:5px 8px;border-bottom:1px solid var(--line)}
+.tinv td{padding:5px 8px;border-bottom:1px solid var(--line);font-family:var(--font-sans)}
 .tinv tr:last-child td{border-bottom:none}
 .tinv th:first-child,.tinv td:first-child{font-family:var(--font-display);font-weight:600}
 .tinv .b-ok{color:var(--ok)}.tinv .b-drift{color:var(--warn)}.tinv .b-abs{color:var(--mute)}
-.tile-open{display:inline-block;margin-top:12px;font:600 12px var(--font-display);
- color:var(--acc);text-decoration:none}
-.tile-open:hover{text-decoration:underline}
-/* quick links into a box's own page (Operations): the common actions, one click away.
-   They sit inside the tile's summary, so stop the click from toggling the disclosure. */
-.tquick{display:flex;flex-wrap:wrap;gap:6px;margin:11px 0 2px}
-.tquick .qa{font:600 11px var(--font-display);letter-spacing:.02em;text-decoration:none;
- color:var(--acc);border:1px solid var(--line);border-radius:7px;padding:4px 9px;
- background:var(--card);white-space:nowrap}
-.tquick .qa:hover{border-color:var(--acc);text-decoration:none}
-/* issues surfaced on the tile face, so a problem shows without expanding */
-.tissues{list-style:none;margin:11px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
-.tissues .iss{display:flex;gap:7px;align-items:baseline;font-size:11.5px;line-height:1.35}
-.tissues .iss-st{font:700 9px var(--font-display);letter-spacing:.04em;padding:1px 5px;
- border-radius:var(--r-sm);flex:0 0 auto;color:var(--chip-fg)}
-.tissues .FAIL .iss-st{background:var(--fail)}.tissues .WARN .iss-st{background:var(--warn)}
-.tissues .iss-nm{font-family:var(--font-display);font-weight:600;flex:0 0 auto}
-.tissues .iss-dt{color:var(--mute);font-family:var(--font-mono);font-size:10.5px;
- overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tissues .iss-more{color:var(--mute);font-size:10.5px;font-family:var(--font-mono)}
-.chip{font-family:var(--font-display);font-size:10.5px;font-weight:700;letter-spacing:.06em;
- padding:3px 8px;border-radius:var(--r-sm);color:var(--chip-fg);text-transform:uppercase}
-.c-OK{background:var(--ok)}.c-WARN{background:var(--warn)}.c-FAIL,.c-UNREACHABLE{background:var(--fail)}
-.c-BUILD{background:var(--gold);color:var(--forest-deep)}
-.c-OFFLINE,.c-UNKNOWN{background:var(--off)}
-.counts{display:flex;gap:13px;margin-top:11px;font-size:11.5px;font-family:var(--font-mono)}
-.counts span{color:var(--mute)}.counts b{color:var(--fg)}
-.counts .k-ok b{color:var(--ok)}.counts .k-warn b{color:var(--warn)}.counts .k-fail b{color:var(--fail)}
 .strip{display:flex;gap:2px;height:20px;margin-top:12px}
 .strip i{flex:1;border-radius:1px;background:var(--off-b);min-width:2px}
 .strip i.OK{background:var(--ok)}.strip i.WARN{background:var(--warn)}
 .strip i.FAIL,.strip i.UNREACHABLE{background:var(--fail)}.strip i.OFFLINE{background:var(--off)}
 .strip.mini{height:7px;margin-top:9px}
-.striplab{display:flex;justify-content:space-between;color:var(--mute);font-size:10px;
- font-family:var(--font-mono);letter-spacing:.05em;margin-top:5px;text-transform:uppercase}
+.striplab{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;
+ font-family:var(--font-sans);margin-top:5px;}
 /* box sections */
 section.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
  box-shadow:var(--shadow);margin-top:16px;overflow:hidden}
 .box>.bh{padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
  border-bottom:1px solid var(--line);background:var(--bh)}
-.box .title{font-family:var(--font-display);font-weight:600;font-size:15px;letter-spacing:.01em;text-transform:uppercase;margin:0}
-.box .flip{font-family:var(--font-mono);font-size:10.5px;font-weight:500;color:var(--warn);
+.box .title{font-family:var(--font-display);font-weight:600;font-size:15px;margin:0}
+.box .flip{font-family:var(--font-sans);font-size:13px;font-weight:500;color:var(--warn);
  border:1px solid var(--warn);padding:1px 6px;border-radius:var(--r-sm)}
-.box .meta{font-family:var(--font-mono);color:var(--mute);font-size:11px}
+.box .meta{font-family:var(--font-sans);color:var(--mute);font-size:13px}
 summary.bh{cursor:pointer;list-style:none}summary.bh::-webkit-details-marker{display:none}
 summary.bh:hover{background:var(--hover)}
 summary.bh:after{content:"";width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);
  transform:rotate(-45deg);transition:transform .15s;flex:0 0 auto;margin-left:4px}
 details[open]>summary.bh:after{transform:rotate(45deg)}
 summary.bh:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.tile:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-a.skip{position:absolute;left:-9999px;top:0;z-index:10;background:var(--forest);color:var(--paper);
+a.skip{position:absolute;left:-9999px;top:0;z-index:10;background:var(--act);color:#fff;
  padding:8px 14px;border-radius:0 0 var(--r-sm) 0;font-family:var(--font-display);font-weight:600}
 a.skip:focus{left:0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bbody{padding:16px 18px}
 .err{background:var(--fail-b);border:1px solid var(--fail);color:var(--fail);border-radius:var(--r-sm);
- padding:9px 12px;font:12px/1.5 var(--font-mono);word-break:break-word;margin-bottom:12px}
-.h3{font-family:var(--font-display);font-size:11px;font-weight:600;letter-spacing:.14em;
- text-transform:uppercase;color:var(--acc);margin:2px 0 10px}
+ padding:9px 12px;font:13.5px/1.5 var(--font-mono);word-break:break-word;margin-bottom:12px}
+.h3{font-family:var(--font-display);font-size:13px;font-weight:600;color:var(--acc);margin:2px 0 10px}
 .rows{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
 .row{display:grid;grid-template-columns:58px 1fr;gap:10px;align-items:baseline;padding:8px 11px;
  border-radius:var(--r-sm);background:var(--off-b);border-left:3px solid var(--off)}
 .row.FAIL{background:var(--fail-b);border-left-color:var(--fail)}
 .row.WARN{background:var(--warn-b);border-left-color:var(--warn)}
-.row .st{font-family:var(--font-display);font-size:10px;font-weight:700;letter-spacing:.05em}
+.row .st{font-family:var(--font-display);font-size:13px;font-weight:700;}
 .row.FAIL .st{color:var(--fail)}.row.WARN .st{color:var(--warn-ink)}
-.row .nm{font-weight:600;font-size:13px}.row .dt{font-family:var(--font-mono);color:var(--mute);font-size:12px;grid-column:2}
+.row .nm{font-weight:600;font-size:14px}.row .dt{font-family:var(--font-sans);color:var(--mute);font-size:13.5px;grid-column:2}
 .metrics{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));margin:6px 0 4px}
 .metric{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px}
-.metric .ml{color:var(--mute);font-size:11px;font-family:var(--font-mono)}
+.metric .ml{color:var(--mute);font-size:13px;font-family:var(--font-sans)}
 .metric .mv{font-family:var(--font-display);font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
-.metric .mv u{font-family:var(--font-mono);font-size:10.5px;font-weight:400;color:var(--mute);text-decoration:none;margin-left:4px}
-.metric .mv .ar{font-size:12px;margin-left:5px}.ar.up{color:var(--warn)}.ar.dn{color:var(--ok)}
+.metric .mv u{font-family:var(--font-sans);font-size:13px;font-weight:400;color:var(--mute);text-decoration:none;margin-left:4px}
+.metric .mv .ar{font-size:13.5px;margin-left:5px}.ar.up{color:var(--warn)}.ar.dn{color:var(--ok)}
 .metric svg{display:block;margin-top:7px;width:100%;height:26px}
 details{margin-top:12px}
-details>summary{cursor:pointer;color:var(--mute);font-size:12px;list-style:none;user-select:none;font-family:var(--font-mono)}
+details>summary{cursor:pointer;color:var(--mute);font-size:13.5px;list-style:none;user-select:none;font-family:var(--font-sans)}
 details>summary::-webkit-details-marker{display:none}
 details>summary:before{content:"+ ";color:var(--acc);font-weight:700}
 details[open]>summary:before{content:"− "}
-.cat{font-family:var(--font-display);margin:13px 0 3px;font-size:10.5px;font-weight:600;color:var(--acc);letter-spacing:.1em;text-transform:uppercase}
-.checkrow{display:grid;grid-template-columns:18px 1fr auto;gap:9px;align-items:baseline;padding:4px 0;font-size:12.5px;border-top:1px solid var(--line)}
+.cat{font-family:var(--font-display);margin:13px 0 3px;font-size:13px;font-weight:600;color:var(--acc);}
+.checkrow{display:grid;grid-template-columns:18px 1fr auto;gap:9px;align-items:baseline;padding:4px 0;font-size:14px;border-top:1px solid var(--line)}
 .checkrow .d{width:8px;height:8px;border-radius:50%;background:var(--off);margin-top:5px}
 .checkrow .d.OK{background:var(--ok)}.checkrow .d.WARN{background:var(--warn)}
 .checkrow .d.FAIL{background:var(--fail)}.checkrow .d.SKIP{background:var(--off)}
-.checkrow .cn{font-weight:550}.checkrow .cd{font-family:var(--font-mono);color:var(--mute);text-align:right;max-width:54%;font-size:11.5px}
+.checkrow .cn{font-weight:550}.checkrow .cd{font-family:var(--font-sans);color:var(--mute);text-align:right;max-width:54%;font-size:13.5px}
 /* software inventory (1.1.0) */
 .swlist{display:flex;flex-direction:column}
 .swrow{display:grid;grid-template-columns:minmax(120px,1.2fr) minmax(90px,1fr) minmax(70px,1fr) auto;
- gap:9px;align-items:baseline;padding:5px 0;font-size:12.5px;border-top:1px solid var(--line)}
+ gap:9px;align-items:baseline;padding:5px 0;font-size:14px;border-top:1px solid var(--line)}
 .swrow .sw-n{font-weight:600}
-.swrow .sw-v,.swrow .sw-s{font-family:var(--font-mono);font-size:11.5px;color:var(--mute);overflow-wrap:anywhere}
+.swrow .sw-v,.swrow .sw-s{font-family:var(--font-sans);font-size:13.5px;color:var(--mute);overflow-wrap:anywhere}
 .swrow .sw-a{display:flex;gap:8px;align-items:center;justify-content:flex-end}
-.sw-drift{font-family:var(--font-mono);font-size:11.5px;color:var(--warn);font-weight:700;white-space:nowrap}
-.sw-cur{font-family:var(--font-mono);font-size:10.5px;color:var(--ok)}
-a.sw-up{font:700 10.5px var(--font-display);letter-spacing:.05em;text-transform:uppercase;
- color:var(--paper);background:var(--forest);text-decoration:none;padding:4px 10px;border-radius:var(--r-sm);white-space:nowrap}
-a.sw-up:hover{background:var(--forest-soft)}
+.sw-drift{font-family:var(--font-sans);font-size:13.5px;color:var(--warn);font-weight:700;white-space:nowrap}
+.sw-cur{font-family:var(--font-sans);font-size:13px;color:var(--ok)}
+a.sw-up{font:700 13px var(--font-display);
+ color:#fff;background:var(--act);text-decoration:none;padding:4px 10px;border-radius:var(--r-sm);white-space:nowrap}
+a.sw-up:hover{background:var(--act2)}
 a.sw-up:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media(max-width:560px){.swrow{grid-template-columns:1fr auto;grid-auto-flow:dense}
  .swrow .sw-s{grid-column:1}.swrow .sw-a{grid-column:2}}
-/* portal nav (1.2.0) - lives inside the sticky header, below the brand row */
-/* WRAP, do not scroll. This was a horizontal scroller with its scrollbar hidden, so a
-   section past the right edge was invisible AND gave no hint it existed - on a kiosk
-   screen the Sync tab simply was not there as far as the operator could tell, and it
-   was reported as missing more than once. A nav that hides its own overflow is a nav
-   with sections nobody can find. */
-.topnav{position:relative;display:flex;flex-wrap:wrap;gap:2px 0;max-width:1180px;
- margin:0 auto;padding:0 22px}
-/* The way into a server, on the card face. It reads as the action it is rather than
-   as one more link in a row of small ones, because it is the thing the tile exists for. */
-.tile-open-face{display:inline-block;margin:10px 0 2px;padding:7px 14px;
-  font:600 11.5px var(--font-display);letter-spacing:.06em;text-transform:uppercase;
-  color:var(--gold-light);background:var(--forest);border-radius:var(--r-sm);
-  text-decoration:none;border:1px solid transparent}
-.tile-open-face:hover{background:var(--forest-soft);border-color:var(--gold)}
-.tile-open-face:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.topnav a{font:600 11.5px var(--font-display);letter-spacing:.08em;text-transform:uppercase;
- color:var(--hdr-mute);padding:9px 12px 10px;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
-.topnav a:hover{color:var(--hdr-fg)}
-.topnav a.on{color:var(--gold-warm);border-bottom-color:var(--gold)}
-.topnav a:focus-visible{outline:2px solid var(--gold-warm);outline-offset:-2px}
 /* data tables: baseline + audit (1.2.0) */
 .baseline-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
-.bl-inp{font-family:var(--font-mono);font-size:11.5px;width:150px;box-sizing:border-box;
+.bl-inp{font-family:var(--font-sans);font-size:13.5px;width:150px;box-sizing:border-box;
  padding:3px 7px;border:1px solid var(--rule2);border-radius:var(--r-sm);background:var(--bg);color:var(--fg)}
 /* the baseline table stays shallow: the servers above are the page's real subject */
 .baseline-form .dtable th{padding:6px 10px}
 .baseline-form .dtable td{padding:4px 10px}
 .dtable.baseline-only{max-width:460px}
 .bl-inp:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-.bl-msg{font-size:12.5px;color:var(--mute)}.bl-msg.ok{color:var(--ok)}.bl-msg.err{color:var(--fail)}
+.bl-msg{font-size:14px;color:var(--mute)}.bl-msg.ok{color:var(--ok)}.bl-msg.err{color:var(--fail)}
 /* bulk enrolment */
 .bulk-form{margin-top:4px}
 .bulk-fields{display:flex;gap:12px;flex-wrap:wrap}
 .bulk-fields .fl{flex:1 1 130px;min-width:120px}
-.bulk-form input,.bulk-list{font-size:13px;padding:6px 9px;border:1px solid var(--rule2);
+.bulk-form input,.bulk-list{font-size:14px;padding:6px 9px;border:1px solid var(--rule2);
  border-radius:var(--r-sm);background:var(--bg);color:var(--fg);box-sizing:border-box}
 .bulk-form input{width:100%}
-.bulk-names{margin:10px 0}.bulk-names summary{cursor:pointer;font-size:12.5px;color:var(--mute)}
-.bulk-list{width:100%;font-family:var(--font-mono);margin-top:8px;resize:vertical}
+.bulk-names{margin:10px 0}.bulk-names summary{cursor:pointer;font-size:14px;color:var(--mute)}
+.bulk-list{width:100%;font-family:var(--font-sans);margin-top:8px;resize:vertical}
 .bulk-actions{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
-.bulk-msg{font-size:12.5px;color:var(--mute)}.bulk-msg.ok{color:var(--ok)}.bulk-msg.err{color:var(--fail)}
+.bulk-msg{font-size:14px;color:var(--mute)}.bulk-msg.ok{color:var(--ok)}.bulk-msg.err{color:var(--fail)}
 .bulk-out{margin-top:16px}
 .bulk-dl{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .bulk-dl a.a-go,.bulk-dl a.cred-refresh{text-decoration:none;display:inline-block}
-.bulk-errs{font-size:12.5px;color:var(--fail);margin-bottom:12px}
+.bulk-errs{font-size:14px;color:var(--fail);margin-bottom:12px}
 .bulk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px}
 .bulk-cell{margin:0;text-align:center;background:#fff;border:1px solid var(--line);
  border-radius:var(--r-sm);padding:8px}
 .bulk-cell img{width:100%;height:auto;image-rendering:pixelated;display:block}
-.bulk-cell figcaption{font-family:var(--font-mono);font-size:11px;color:#222;margin-top:5px;word-break:break-all}
+.bulk-cell figcaption{font-family:var(--font-sans);font-size:13px;color:#222;margin-top:5px;word-break:break-all}
 /* offline module deploy */
-.mod-offline{margin-top:8px;font-size:12px}
-.mod-offline summary{cursor:pointer;color:var(--mute);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.mod-offline{margin-top:8px;font-size:13.5px}
+.mod-offline summary{cursor:pointer;color:var(--mute);font-size:13px;}
 .mo-body{margin-top:8px;display:flex;flex-direction:column;gap:8px}
-.mo-status{font-family:var(--font-mono);font-size:11.5px;color:var(--fg)}
+.mo-status{font-family:var(--font-sans);font-size:13.5px;color:var(--fg)}
 .mo-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.mo-deploy{background:var(--forest);color:var(--gold-light);border:0;border-radius:var(--r-sm);
- font-family:var(--font-display);font-weight:700;font-size:11.5px;padding:6px 12px;cursor:pointer}
-.mo-deploy:hover{background:var(--forest-soft)}.mo-deploy[disabled]{opacity:.55;cursor:default}
-.mo-upload,.mo-ver{font-size:11.5px;color:var(--mute);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
-.mo-verinp{font-family:var(--font-mono);font-size:11.5px;width:120px;padding:4px 7px;border:1px solid var(--rule2);border-radius:var(--r-sm);background:var(--bg);color:var(--fg);cursor:text}
-.mo-prog{font-size:11.5px;color:var(--mute)}.mo-prog.ok{color:var(--ok)}.mo-prog.err{color:var(--fail)}
-.mo-log{font-family:var(--font-mono);font-size:11px;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--fg)}
+.mo-deploy{background:var(--act);color:var(--gold-light);border:0;border-radius:var(--r-sm);
+ font-family:var(--font-display);font-weight:700;font-size:13.5px;padding:6px 12px;cursor:pointer}
+.mo-deploy:hover{background:var(--act2)}.mo-deploy[disabled]{opacity:.55;cursor:default}
+.mo-upload,.mo-ver{font-size:13.5px;color:var(--mute);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.mo-verinp{font-family:var(--font-sans);font-size:13.5px;width:120px;padding:4px 7px;border:1px solid var(--rule2);border-radius:var(--r-sm);background:var(--bg);color:var(--fg);cursor:text}
+.mo-prog{font-size:13.5px;color:var(--mute)}.mo-prog.ok{color:var(--ok)}.mo-prog.err{color:var(--fail)}
+.mo-log{font-family:var(--font-mono);font-size:13px;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--fg)}
 .mo-log:empty{display:none}
 /* import software from USB */
 .usb-import{margin:12px 0}
-.usb-import summary{cursor:pointer;color:var(--mute);font-size:12px;letter-spacing:.04em}
+.usb-import summary{cursor:pointer;color:var(--mute);font-size:13.5px;}
 .ui-body{margin-top:10px;display:flex;flex-direction:column;gap:10px}
 .ui-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.ui-scan{background:var(--forest);color:var(--gold-light);border:0;border-radius:var(--r-sm);
- font-family:var(--font-display);font-weight:700;font-size:11.5px;padding:6px 12px;cursor:pointer}
-.ui-scan:hover{background:var(--forest-soft)}.ui-scan[disabled]{opacity:.55;cursor:default}
-.ui-msg{font-size:12px;color:var(--mute)}.ui-msg.ok{color:var(--ok)}.ui-msg.err{color:var(--fail)}
+.ui-scan{background:var(--act);color:var(--gold-light);border:0;border-radius:var(--r-sm);
+ font-family:var(--font-display);font-weight:700;font-size:13.5px;padding:6px 12px;cursor:pointer}
+.ui-scan:hover{background:var(--act2)}.ui-scan[disabled]{opacity:.55;cursor:default}
+.ui-msg{font-size:13.5px;color:var(--mute)}.ui-msg.ok{color:var(--ok)}.ui-msg.err{color:var(--fail)}
 .ui-list{display:flex;flex-direction:column;gap:6px}
 .ui-row{display:flex;gap:12px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card)}
 .ui-row.done{opacity:.6}
-.ui-name{font-family:var(--font-mono);font-size:12px;flex:1;word-break:break-all}
-.ui-sz{font-family:var(--font-mono);font-size:11px;color:var(--mute)}
-.ui-imp{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);font-size:11px;padding:4px 10px;cursor:pointer}
+.ui-name{font-family:var(--font-sans);font-size:13.5px;flex:1;word-break:break-all}
+.ui-sz{font-family:var(--font-sans);font-size:13px;color:var(--mute)}
+.ui-imp{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);font-size:13px;padding:4px 10px;cursor:pointer}
 .ui-imp[disabled]{opacity:.6;cursor:default}
 /* device apps - current version marker */
 .cur-apps{margin:12px 0}
-.cur-apps summary{cursor:pointer;color:var(--mute);font-size:12px;letter-spacing:.04em}
+.cur-apps summary{cursor:pointer;color:var(--mute);font-size:13.5px;}
 .ca-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .ca-row{display:flex;gap:12px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card)}
-.ca-name{font-family:var(--font-mono);font-size:12px;flex:1;word-break:break-all}
-.ca-sz{font-family:var(--font-mono);font-size:11px;color:var(--mute)}
-.ca-toggle{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);font-size:11px;padding:4px 10px;cursor:pointer}
-.ca-toggle.on{background:var(--forest);color:var(--gold-light);border-color:var(--forest)}
+.ca-name{font-family:var(--font-sans);font-size:13.5px;flex:1;word-break:break-all}
+.ca-sz{font-family:var(--font-sans);font-size:13px;color:var(--mute)}
+.ca-toggle{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);font-size:13px;padding:4px 10px;cursor:pointer}
+.ca-toggle.on{background:var(--act);color:var(--gold-light);border-color:var(--act)}
 .ca-toggle[disabled]{opacity:.6;cursor:default}
 /* The health profile explainer. It exists because the three labels describe where a box
    lives while the profiles assert what it runs, and an operator who knew the product could
@@ -8283,50 +8655,48 @@ a.sw-up:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
    where .fl uppercases its children and each one opts out by hand; the first version of it
    came out shouting in full caps. */
 .wz-profx-in{background:var(--sunk,#EFEDDD);border-radius:3px;padding:11px 14px;
-  font:400 13.5px/1.5 var(--font-sans);text-transform:none;letter-spacing:0;color:var(--ink)}
+  font:400 14px/1.5 var(--font-sans);text-transform:none;letter-spacing:0;color:var(--ink)}
 .wz-profx-in b{font-weight:600}
 .wz-profx-in p{margin:6px 0 0}
-.wz-profx-in .meta{font-size:12.5px;color:var(--mute);margin-top:8px}
+.wz-profx-in .meta{font-size:14px;color:var(--mute);margin-top:8px}
 /* deploy page: top-of-page flow launchers */
 .dflow-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 18px}
 .dtab{background:var(--card);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);
- font-family:var(--font-display);font-weight:700;font-size:12.5px;padding:9px 16px;cursor:pointer}
+ font-family:var(--font-display);font-weight:700;font-size:14px;padding:9px 16px;cursor:pointer}
 .dtab:hover{border-color:var(--gold)}
-.dtab.active{background:var(--forest);color:var(--gold-light);border-color:var(--forest)}
+.dtab.active{background:var(--act);color:var(--gold-light);border-color:var(--act)}
 .dflow[hidden]{display:none}
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card);margin-top:2px}
-.dtable{width:100%;border-collapse:collapse;font-size:12.5px;min-width:560px}
-.dtable th{font:600 10.5px var(--font-display);letter-spacing:.08em;text-transform:uppercase;
+.dtable{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+.dtable th{font:600 13px var(--font-display);
  color:var(--mute);text-align:left;padding:9px 12px;border-bottom:2px solid var(--line)}
-.dtable td{padding:8px 12px;border-bottom:1px solid var(--line);font-family:var(--font-mono);
- font-size:11.5px;vertical-align:top;overflow-wrap:anywhere}
+.dtable td{padding:8px 12px;border-bottom:1px solid var(--line);font-family:var(--font-sans);
+ font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
 .dtable tr:last-child td{border-bottom:none}
 .dtable td.b-ok{color:var(--ok)}.dtable td.b-abs{color:var(--mute)}
 .dtable td.b-drift a{color:var(--warn);font-weight:700;text-decoration:underline}
 .dtable td.r-OK{color:var(--ok);font-weight:700}
 .dtable td.r-FAIL,.dtable td.r-ERROR,.dtable td.r-DENIED{color:var(--fail);font-weight:700}
 a.driftlink{color:inherit;font-weight:700;text-decoration:underline}
-a.fixlink{display:inline-block;margin-left:10px;font:700 10.5px var(--font-display);letter-spacing:.05em;
- text-transform:uppercase;color:var(--paper);background:var(--warn);text-decoration:none;padding:3px 9px;border-radius:var(--r-sm);white-space:nowrap}
+a.fixlink{display:inline-block;margin-left:10px;font:700 13px var(--font-display);color:#fff;background:var(--warn);text-decoration:none;padding:3px 9px;border-radius:var(--r-sm);white-space:nowrap}
 a.fixlink:hover{filter:brightness(1.08)}
 a.fixlink:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .navjump{margin-left:auto;display:flex;align-items:center}
-.navjump select{font:600 11.5px var(--font-display);letter-spacing:.05em;text-transform:uppercase;
- color:var(--gold-warm);background:transparent;border:1px solid rgba(181,177,113,.4);
+.navjump select{font:600 13.5px var(--font-display);
+ color:var(--act2);background:transparent;border:1px solid var(--rule2);
  border-radius:var(--r-sm);padding:4px 8px;margin:4px 0}
-.navjump select:focus-visible{outline:2px solid var(--gold-warm);outline-offset:1px}
-p.doct{max-width:70ch;color:var(--fg2);font-size:13.5px}
+.navjump select:focus-visible{outline:2px solid var(--act2);outline-offset:1px}
+p.doct{max-width:70ch;color:var(--fg2);font-size:14px}
 /* service links (1.5.0) */
 .links{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-a.svc{display:block;text-decoration:none;border:1px solid var(--line);border-left:3px solid var(--gold);
+a.svc{display:block;text-decoration:none;border:1px solid var(--line);
  border-radius:var(--r-sm);padding:11px 13px;background:var(--card);color:inherit}
-a.svc:hover{background:var(--hover);border-left-color:var(--forest)}
+a.svc:hover{background:var(--hover);border-left-color:var(--act)}
 a.svc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.svc-l{display:block;font:600 13.5px var(--font-display);letter-spacing:.01em}
-.svc-u{display:block;font:500 11.5px var(--font-mono);color:var(--blue);margin-top:2px;overflow-wrap:anywhere}
-.svc-n{display:block;font-size:11px;color:var(--mute);margin-top:3px}
-.ag-t{font-family:var(--font-display);font-size:11px;font-weight:600;letter-spacing:.14em;
- text-transform:uppercase;color:var(--acc);margin:16px 18px 0;padding-top:4px}
+.svc-l{display:block;font:600 14px var(--font-display);}
+.svc-u{display:block;font:500 13.5px var(--font-sans);color:var(--blue);margin-top:2px;overflow-wrap:anywhere}
+.svc-n{display:block;font-size:13px;color:var(--mute);margin-top:3px}
+.ag-t{font-family:var(--font-display);font-size:13px;font-weight:600;color:var(--acc);margin:16px 18px 0;padding-top:4px}
 .actions .agrid{padding-top:12px}
 .dangerzone{margin:22px 0 0;border:1px solid var(--fail);border-radius:var(--r-card);
  padding:0 16px}
@@ -8334,9 +8704,9 @@ a.svc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .dangerzone summary::-webkit-details-marker{display:none}
 .dangerzone[open]{padding-bottom:16px}
 .dangerzone .cred-pass{display:flex;flex-direction:column;gap:4px;max-width:280px;margin:8px 0}
-.dangerzone .cred-pass input{font-size:13px;padding:6px 9px;border:1px solid var(--rule2);
+.dangerzone .cred-pass input{font-size:14px;padding:6px 9px;border:1px solid var(--rule2);
  border-radius:var(--r-sm);background:var(--bg);color:var(--fg)}
-.destroy-word{font-family:var(--font-mono);letter-spacing:.1em}
+.destroy-word{font-family:var(--font-sans);}
 .destroy-log{max-height:240px;overflow:auto;margin-top:10px}.destroy-log:empty{display:none}
 .ag-group{border:1px solid var(--line);border-radius:var(--r-card);margin:10px 0;
  background:var(--card)}
@@ -8344,13 +8714,13 @@ a.svc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
  padding:14px 16px;user-select:none}
 .ag-sum::-webkit-details-marker{display:none}
 .ag-sum:hover{background:var(--bh)}
-.ag-chev{color:var(--acc);font-size:11px;transition:transform .15s;
+.ag-chev{color:var(--acc);font-size:13px;transition:transform .15s;
  display:inline-block;width:10px;flex:0 0 auto}
 details[open] .ag-sum .ag-chev{transform:rotate(90deg)}
 .ag-sum .ag-t{margin:0}
-.ag-count{font:600 11px/1 var(--font-mono);color:var(--mute);
+.ag-count{font:600 13px/1 var(--font-sans);color:var(--mute);
  background:var(--bh);border-radius:var(--r-pill);padding:3px 9px}
-.ag-hint{margin-left:auto;font-size:12px;color:var(--acc)}
+.ag-hint{margin-left:auto;font-size:13.5px;color:var(--acc)}
 .proposals-h{background:var(--bh);border:1px solid var(--gold);border-radius:var(--r-card);
  padding:12px 16px;margin:16px 0 4px}
 a#gearbtn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
@@ -8358,30 +8728,29 @@ details[open] .ag-sum .ag-hint{display:none}
 .a-res img.qr{display:block;background:#fff;padding:10px;border-radius:var(--r-sm);
  margin:10px 0 6px;width:210px;height:210px;image-rendering:pixelated}
 /* actions */
-section.actions{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--gold);
+section.actions{background:var(--card);border:1px solid var(--line);
  border-radius:var(--r-card);box-shadow:var(--shadow);margin-top:26px;overflow:hidden}
 .ah{padding:15px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;background:var(--bh)}
-.ah .title{font-family:var(--font-display);font-weight:600;font-size:15px;text-transform:uppercase;letter-spacing:.02em}
-.ah .meta{color:var(--mute);font-size:12.5px}
+.ah .title{font-family:var(--font-display);font-weight:600;font-size:15px;}
+.ah .meta{color:var(--mute);font-size:14px}
 .agrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));padding:16px 18px}
 form.action{border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;display:flex;flex-direction:column;gap:9px}
 .a-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.a-t{font-family:var(--font-display);font-weight:600;font-size:13.5px;text-transform:uppercase;letter-spacing:.01em;margin:0}
+.a-t{font-family:var(--font-display);font-weight:600;font-size:14px;margin:0}
 .a-tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.a-tag{font-family:var(--font-display);font-size:9.5px;font-weight:700;letter-spacing:.06em;
- border:1px solid currentColor;padding:1px 6px;border-radius:var(--r-sm);text-transform:uppercase;white-space:nowrap}
+.a-tag{font-family:var(--font-display);font-size:13px;font-weight:700;
+ border:1px solid currentColor;padding:1px 6px;border-radius:var(--r-sm);white-space:nowrap}
 .a-tag.read{color:var(--ok)}.a-tag.write{color:var(--warn)}.a-tag.destructive{color:var(--fail)}
 .a-tag.pass{color:var(--blue)}
-.a-d{color:var(--mute);font-size:12.5px;margin-top:-3px}
+.a-d{color:var(--mute);font-size:14px;margin-top:-3px}
 .a-more{margin-top:4px;padding:8px 10px;background:var(--bh);border-radius:var(--r-sm);line-height:1.55}
 .a-more a{color:var(--fg);font-weight:600}
-.fl{display:flex;flex-direction:column;gap:4px;font-size:11px;font-family:var(--font-display);
- letter-spacing:.03em;text-transform:uppercase;color:var(--mute)}
-.fl input,.fl select{font:400 13.5px/1.4 var(--font-sans);text-transform:none;letter-spacing:0;
+.fl{display:flex;flex-direction:column;gap:4px;font-size:13px;font-family:var(--font-display);color:var(--mute)}
+.fl input,.fl select{font:400 14px/1.4 var(--font-sans);text-transform:none;letter-spacing:0;
  color:var(--fg);background:var(--bg);border:1px solid var(--rule2);border-radius:var(--r-sm);padding:8px 10px}
 .fl input:focus,.fl select:focus{outline:2px solid var(--focus);outline-offset:1px}
 .fl input::placeholder{color:var(--mute);opacity:1}
-.hint{font-family:var(--font-mono);font-size:10.5px;color:var(--mute);text-transform:none;letter-spacing:0;margin-top:1px}
+.hint{font-family:var(--font-sans);font-size:13px;color:var(--mute);text-transform:none;letter-spacing:0;margin-top:1px}
 /* A question, and a way to ask about the question. The wizard asked eighteen things and
    explained four; the rest an operator either knew or guessed, and a guess here is a
    build that fails twenty minutes in. The detail is held behind the mark rather than put
@@ -8392,24 +8761,23 @@ form.action{border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;
    the same bar the planner's --edge token exists to meet. */
 .qi{flex:none;width:15px;height:15px;padding:0;border-radius:50%;cursor:pointer;
  border:1px solid var(--acc);background:var(--bg);color:var(--fg2);
- font:700 10px/1 var(--font-display);text-transform:none;letter-spacing:0}
-.qi:hover,.qi[aria-expanded="true"]{background:var(--forest);color:var(--gold-light);
- border-color:var(--forest)}
+ font:700 13px/1 var(--font-display);text-transform:none;letter-spacing:0}
+.qi:hover,.qi[aria-expanded="true"]{background:var(--act);color:var(--gold-light);
+ border-color:var(--act)}
 .qi:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.fl-tip{font:400 12.5px/1.5 var(--font-sans);text-transform:none;letter-spacing:0;
+.fl-tip{font:400 14px/1.5 var(--font-sans);text-transform:none;letter-spacing:0;
  color:var(--fg);background:var(--bh);border-left:2px solid var(--acc);
  padding:8px 11px;border-radius:var(--r-sm);margin:1px 0 2px}
-.a-go{align-self:flex-start;font-family:var(--font-display);font-weight:700;font-size:12px;letter-spacing:.04em;
- text-transform:uppercase;color:var(--paper);background:var(--forest);border:0;border-radius:var(--r-sm);padding:9px 18px;cursor:pointer}
-.a-go:hover{background:var(--forest-soft)}.a-go.confirm{background:var(--fail);color:var(--chip-fg)}
+.a-go{align-self:flex-start;font-family:var(--font-display);font-weight:700;font-size:13.5px;color:#fff;background:var(--act);border:0;border-radius:var(--r-sm);padding:9px 18px;cursor:pointer}
+.a-go:hover{background:var(--act2)}.a-go.confirm{background:var(--fail);color:var(--chip-fg)}
 .a-go:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .a-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.a-cancel{font:700 12px var(--font-display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg2);
+.a-cancel{font:700 13.5px var(--font-display);color:var(--fg2);
  background:transparent;border:1px solid var(--rule2);border-radius:var(--r-sm);padding:9px 14px;cursor:pointer}
 .a-cancel:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .a-go[disabled]{opacity:.55;cursor:default}
-.a-confirm{background:var(--warn-b);border:1px solid var(--warn);color:var(--warn);border-radius:var(--r-sm);padding:9px 11px;font-size:12.5px}
-.a-res{font-size:12.5px;border-radius:var(--r-sm);padding:9px 11px;white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono)}
+.a-confirm{background:var(--warn-b);border:1px solid var(--warn);color:var(--warn);border-radius:var(--r-sm);padding:9px 11px;font-size:14px}
+.a-res{font-size:14px;border-radius:var(--r-sm);padding:9px 11px;white-space:pre-wrap;word-break:break-word;font-family:var(--font-sans)}
 .a-res.ok{background:var(--ok-b);border:1px solid var(--ok);color:var(--ok)}
 .a-res.error{background:var(--fail-b);border:1px solid var(--fail);color:var(--fail)}
 .a-res a.dl{font-weight:700;text-decoration:underline;color:inherit}
@@ -8421,7 +8789,7 @@ form.action{border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;
    (`a-res up-res ok`), and `.a-res.ok` paints a tinted box with green text: at one class
    this rule loses to it and the whole table turns green inside a padded panel. Two
    classes and a later position in the sheet, and the layout holds whatever state lands. */
-.a-res.up-res{grid-column:1/-1;white-space:normal;font-family:var(--font-body);font-size:13.5px;padding:0;background:none;border:0;color:var(--fg)}
+.a-res.up-res{grid-column:1/-1;white-space:normal;font-family:var(--font-body);font-size:14px;padding:0;background:none;border:0;color:var(--fg)}
 .up-res>div{margin:2px 0}
 .up-res>a{display:inline-block;margin:4px 0 2px}
 .upbtns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 2px}
@@ -8443,38 +8811,37 @@ form.action{border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;
    servers that do not match the release it claims to be. */
 .up-stale{margin:10px 0 0;padding:12px 14px;background:var(--flag-fill,#F3E5D6);
   border:1px solid var(--flag,#8A4B22);border-left:4px solid var(--flag,#8A4B22);
-  border-radius:4px;font-size:13.5px;line-height:1.55}
+  border-radius:4px;font-size:14px;line-height:1.55}
 .up-stale b{color:var(--flag,#8A4B22)}
-.wz-plan-get{margin:8px 0 0;font-size:12.5px;color:var(--muted);max-width:70ch;line-height:1.5}
+.wz-plan-get{margin:8px 0 0;font-size:14px;color:var(--muted);max-width:70ch;line-height:1.5}
 .wz-plan-get a{color:var(--accent);font-weight:600}
 /* The mint gate is its own block under the credential rows, not a stray field in the
    button row where it lined up under the remove column and explained nothing. */
 .wz-mintgate{margin:14px 0 0;padding:12px 14px;background:var(--sunk);border:1px solid var(--rule2);
   border-left:3px solid var(--accent);border-radius:6px;max-width:52ch}
 .wz-mintgate .fl{display:block;margin:0 0 5px}
-.wz-mintgate input{width:100%;font:400 13.5px/1.4 var(--font-sans);color:var(--fg);
+.wz-mintgate input{width:100%;font:400 14px/1.4 var(--font-sans);color:var(--fg);
   background:var(--card);border:1px solid var(--rule2);border-radius:6px;padding:9px 11px}
 .wz-mintgate input:focus{outline:2px solid var(--accent);outline-offset:1px}
-.wz-mintgate .meta{margin:8px 0 0;font-size:12.5px;line-height:1.5}
+.wz-mintgate .meta{margin:8px 0 0;font-size:14px;line-height:1.5}
 .up-install{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}
 .up-install .a-go{margin:0;align-self:auto}
-.up-pass-inline{font:400 13px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+.up-pass-inline{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
   border:1px solid var(--rule2);border-radius:6px;padding:9px 11px;width:190px;max-width:100%}
 .up-pass-inline:focus{outline:2px solid var(--accent);outline-offset:1px}
 .up-primary{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-.up-primary .a-go.primary{font-size:13px;padding:11px 18px}
+.up-primary .a-go.primary{font-size:14px;padding:11px 18px}
 .up-quiet{color:var(--fg2)}
 .up-sec{display:flex;flex-direction:column;gap:8px;padding-top:12px;
  border-top:1px solid var(--line)}
-.up-sec>h3{margin:0;font-family:var(--font-display);font-weight:600;font-size:11.5px;
- letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.up-sec>h3{margin:0;font-family:var(--font-display);font-weight:600;font-size:13.5px;color:var(--mute)}
 .shelf-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .shelf-name{flex:1 1 240px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
-.shelf-ver{font-family:var(--font-mono);font-weight:700}
-.up-res .pill{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;
+.shelf-ver{font-family:var(--font-sans);font-weight:700}
+.up-res .pill{font-size:13px;
  padding:2px 7px;border-radius:999px;background:var(--line);color:var(--fg2)}
 .up-res .pill.ok{background:var(--ok-b);color:var(--ok)}
-.a-go.small{font-size:11px;padding:7px 12px}
+.a-go.small{font-size:13px;padding:7px 12px}
 /* The GitHub link had no rule at all, so it fell back to the browser's default blue: dark
    blue on the dark theme's near-black card, effectively invisible. --acc is the token that
    flips with the theme, which is what a link in a themed surface has to use. */
@@ -8494,34 +8861,34 @@ form.action{border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;
 /* Readable measure, not the full 2000px: prose that runs the whole width of a wide screen
    is as hard to read as prose squeezed into a ribbon. */
 .up-stale{max-width:82ch}
-.vband{padding:11px 22px;font-family:var(--font-display);font-weight:600;font-size:14px;
+.vband{padding:11px 22px;font-family:var(--font-display);font-weight:600;font-size:15px;
  display:flex;align-items:center;gap:10px;color:var(--chip-fg)}
 .vband .vdot{width:9px;height:9px;border-radius:50%;background:currentColor;flex:0 0 auto}
 .vband.OK{background:var(--ok)}.vband.WARN{background:var(--warn)}
 .vband.FAIL,.vband.UNREACHABLE{background:var(--fail)}.vband.OFFLINE,.vband.UNKNOWN{background:var(--off)}
-footer{color:var(--mute);font-size:12px;margin-top:28px;padding-top:15px;border-top:1px solid var(--line);
- font-family:var(--font-mono);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.foot-logo{background:#113308;border-radius:6px;padding:6px 10px;display:inline-flex;
+footer{color:var(--mute);font-size:13.5px;margin-top:28px;padding-top:15px;border-top:1px solid var(--line);
+ font-family:var(--font-sans);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.foot-logo{background:#ffffff;border-radius:6px;padding:6px 10px;display:inline-flex;
  align-items:center;flex:0 0 auto}
 .foot-logo .mark{height:20px;width:auto;margin:0;display:block}
 /* tile decorations: service icons sit on a contrasting chip (not the tile texture) */
 .svcrow{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
-.meshline{font:600 10.5px var(--font-display);letter-spacing:.05em;text-transform:uppercase;margin-top:6px}
+.meshline{font:600 13px var(--font-display);margin-top:6px}
 .meshline.m-ok{color:var(--ok)}
 .meshline.m-quiet{color:var(--mute)}
 .meshchan{display:flex;gap:18px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:14px;margin:10px 0}
 .mc-meta{display:flex;flex-direction:column;gap:6px;min-width:180px}
 .mc-qr{width:180px;height:180px;image-rendering:pixelated;background:#fff;padding:8px;border-radius:var(--r-sm)}
 .mc-new{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-top:12px}
-.mc-h{font:600 13px var(--font-display);letter-spacing:.06em;text-transform:uppercase;margin:16px 0 6px}
-.mc-list{margin:6px 0 10px 20px;line-height:1.55;font-size:13.5px}
-.mc-rotate{background:var(--card);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);padding:5px 10px;cursor:pointer;font:600 11px var(--font-display)}
+.mc-h{font:600 14px var(--font-display);margin:16px 0 6px}
+.mc-list{margin:6px 0 10px 20px;line-height:1.55;font-size:14px}
+.mc-rotate{background:var(--card);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);padding:5px 10px;cursor:pointer;font:600 13px var(--font-display)}
 .mc-rotate:hover{border-color:var(--gold)}
 /* the mesh map (Spec 003): a row of the mesh table opens onto its own network view */
 .mesh-mapcell{width:1%;white-space:nowrap}
 .mesh-toggle{display:inline-flex;align-items:center;gap:7px;background:var(--card);color:var(--fg);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:4px 10px;cursor:pointer;
- font:600 11px var(--font-display);letter-spacing:.04em}
+ font:600 13px var(--font-display);}
 .mesh-toggle:hover{border-color:var(--gold)}
 .mesh-toggle:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .mesh-toggle .chev{width:6px;height:6px;border-right:2px solid var(--mute);
@@ -8530,15 +8897,15 @@ footer{color:var(--mute);font-size:12px;margin-top:28px;padding-top:15px;border-
 .mesh-maprow>td{padding:0!important;background:var(--bh)}
 .meshmap-panel{padding:14px 12px}
 .meshmap-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline;margin-bottom:10px}
-.meshmap-head h3{font:600 13px var(--font-display);letter-spacing:.06em;text-transform:uppercase;margin:0}
-.meshmap-note{color:var(--mute);font-size:11.5px;font-family:var(--font-mono)}
+.meshmap-head h3{font:600 14px var(--font-display);margin:0}
+.meshmap-note{color:var(--mute);font-size:13.5px;font-family:var(--font-sans)}
 .meshmap-canvas{position:relative;height:380px;border:1px solid var(--line);
  border-radius:var(--r-card);overflow:hidden;background:var(--card)}
 .meshmap-canvas.plan{background:var(--code-bg)}
 .meshmap-empty{display:flex;align-items:center;justify-content:center;height:100%;padding:24px;
- text-align:center;color:var(--mute);font-size:12.5px;line-height:1.6}
+ text-align:center;color:var(--mute);font-size:14px;line-height:1.6}
 .meshmap-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:9px;
- font-family:var(--font-mono);font-size:11px;color:var(--mute)}
+ font-family:var(--font-sans);font-size:13px;color:var(--mute)}
 .meshmap-legend span{display:inline-flex;align-items:center;gap:6px}
 .meshmap-legend i{width:18px;height:0;border-top:2px solid var(--mute);flex:0 0 auto}
 .meshmap-legend i.direct{border-top-color:var(--ok)}
@@ -8550,59 +8917,53 @@ footer{color:var(--mute);font-size:12px;margin-top:28px;padding-top:15px;border-
 .meshmap-legend i.stale{background:var(--mute)}
 .meshmap-place{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:10px}
 .meshmap-place input{width:120px}
-.meshmap-nodes{margin-top:10px;font-size:12px}
-.meshmap-nodes .nolo{color:var(--mute);font-family:var(--font-mono);font-size:11.5px;line-height:1.6}
-.gm-pop{font-family:var(--font-mono);font-size:11.5px;line-height:1.6;color:#1A1A1A}
-.gm-pop b{font-family:var(--font-display);font-size:12.5px}
-.svc{display:inline-flex;background:var(--forest);color:var(--gold-light);
+.meshmap-nodes{margin-top:10px;font-size:13.5px}
+.meshmap-nodes .nolo{color:var(--mute);font-family:var(--font-sans);font-size:13.5px;line-height:1.6}
+.gm-pop{font-family:var(--font-mono);font-size:13.5px;line-height:1.6;color:#1A1A1A}
+.gm-pop b{font-family:var(--font-display);font-size:14px}
+.svc{display:inline-flex;background:var(--act);color:var(--gold-light);
  border-radius:5px;padding:3px 4px;line-height:0}
 .svc svg{width:14px;height:14px;display:block}
-.chip-admin{display:inline-block;margin-left:8px;vertical-align:middle;background:var(--gold);
- color:#113308;font:700 9.5px var(--font-display);letter-spacing:.08em;text-transform:uppercase;
+.chip-admin{display:inline-block;margin-left:8px;vertical-align:middle;background:var(--act);
+ color:#ffffff;font:700 13px var(--font-display);
  padding:2px 7px;border-radius:var(--r-pill)}
 /* the key under the board: names each icon, since a hover tooltip is easy to miss */
 .svc-key{display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center;
- margin:12px 2px 0;font:500 11.5px var(--font-display);color:var(--mute)}
+ margin:12px 2px 0;font:500 13.5px var(--font-display);color:var(--mute)}
 .svc-key .ki{display:inline-flex;align-items:center;gap:6px}
 .svc-key .svc{padding:2px 3px}
 .svc-key .chip-admin{margin:0}
-.svc-key .kk{font:700 10px var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:var(--fg2)}
+.svc-key .kk{font:700 13px var(--font-display);color:var(--fg2)}
 footer code{background:var(--code-bg);padding:1px 5px;border-radius:var(--r-sm);color:var(--code-fg)}
 /* 1.7.0 agent queue */
-.topnav .navbadge{display:inline-block;min-width:17px;margin-left:6px;padding:0 5px;
- background:var(--gold);color:var(--forest-deep);border-radius:var(--r-pill);
- font-family:var(--font-mono);font-size:11px;font-weight:600;text-align:center;line-height:17px}
-.prop{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--gold);
+.prop{background:var(--card);border:1px solid var(--line);
  border-radius:var(--r-card);padding:14px 16px;margin:0 0 14px;box-shadow:var(--shadow)}
 .prop-h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.prop-src{font-family:var(--font-display);font-weight:600;font-size:11px;letter-spacing:.12em;
- text-transform:uppercase;color:var(--acc)}
-.prop-when{font-family:var(--font-mono);font-size:11.5px;color:var(--mute)}
+.prop-src{font-family:var(--font-display);font-weight:600;font-size:13px;color:var(--acc)}
+.prop-when{font-family:var(--font-sans);font-size:13.5px;color:var(--mute)}
 .p-dismiss{margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--fg2);
- border-radius:var(--r-sm);padding:4px 10px;font-family:var(--font-sans);font-size:12.5px;cursor:pointer}
+ border-radius:var(--r-sm);padding:4px 10px;font-family:var(--font-sans);font-size:14px;cursor:pointer}
 .p-dismiss:hover{background:var(--hover);border-color:var(--rule2)}
 .p-dismiss:disabled{opacity:.5;cursor:default}
-.prop-sum{font-size:14.5px;margin-bottom:6px}
+.prop-sum{font-size:15px;margin-bottom:6px}
 .prop-why{background:var(--bh);border-radius:var(--r-sm);padding:8px 11px;margin-bottom:11px;
- font-size:13px;color:var(--fg2)}
+ font-size:14px;color:var(--fg2)}
 .prop form.action{margin:0}
 /* 1.9.0 chat with Sam */
-.samcard{margin:16px 0 6px;padding:22px;background:var(--card);border:1px solid var(--line);
- border-left:3px solid var(--gold);border-radius:var(--r-card);box-shadow:var(--shadow)}
-.samgo{display:inline-block;background:var(--forest);color:var(--gold-light);font-family:var(--font-display);
+.samcard{margin:16px 0 6px;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow)}
+.samgo{display:inline-block;background:var(--act);color:var(--gold-light);font-family:var(--font-display);
  font-weight:700;font-size:15px;text-decoration:none;padding:11px 22px;border-radius:var(--r-sm);
- border:1px solid var(--forest-deep)}
-.samgo:hover{background:var(--forest-soft);color:#fff}
+ border:1px solid var(--act)}
+.samgo:hover{background:var(--act2);color:#fff}
 .samgo:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .samcard .meta{margin-top:12px}
 /* 1.11.0 native chat with Sam */
-.schat{margin:16px 0 6px;background:var(--card);border:1px solid var(--line);
- border-left:3px solid var(--gold);border-radius:var(--r-card);box-shadow:var(--shadow);overflow:hidden}
+.schat{margin:16px 0 6px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow);overflow:hidden}
 .scthread{min-height:140px;max-height:440px;overflow-y:auto;padding:16px;
  display:flex;flex-direction:column;gap:9px}
-.scmsg{max-width:78%;padding:9px 13px;border-radius:10px;font-size:14.5px;line-height:1.5;
+.scmsg{max-width:78%;padding:9px 13px;border-radius:10px;font-size:15px;line-height:1.5;
  white-space:pre-wrap;overflow-wrap:break-word}
-.scmsg.me{align-self:flex-end;background:var(--forest);color:var(--paper);
+.scmsg.me{align-self:flex-end;background:var(--act);color:#fff;
  border-bottom-right-radius:3px}
 .scmsg.sam{align-self:flex-start;background:var(--bh);border:1px solid var(--line);
  border-bottom-left-radius:3px}
@@ -8610,37 +8971,37 @@ footer code{background:var(--code-bg);padding:1px 5px;border-radius:var(--r-sm);
  border:none;padding:2px 13px}
 .scmsg.err{align-self:flex-start;background:var(--fail-b);border:1px solid var(--fail);
  color:var(--fg)}
-.scempty{color:var(--mute);font-size:13.5px;padding:4px 2px}
+.scempty{color:var(--mute);font-size:14px;padding:4px 2px}
 .scbar{display:flex;gap:9px;padding:11px;border-top:1px solid var(--line);background:var(--bh)}
-.scbar input{flex:1;font-family:var(--font-sans);font-size:14.5px;color:var(--fg);
+.scbar input{flex:1;font-family:var(--font-sans);font-size:15px;color:var(--fg);
  background:var(--card);border:1px solid var(--rule2);border-radius:var(--r-sm);padding:9px 12px}
 .scbar input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-.scbar button{background:var(--forest);color:var(--gold-light);font-family:var(--font-display);
- font-weight:700;font-size:14px;border:1px solid var(--forest-deep);border-radius:var(--r-sm);
+.scbar button{background:var(--act);color:var(--gold-light);font-family:var(--font-display);
+ font-weight:700;font-size:15px;border:1px solid var(--act);border-radius:var(--r-sm);
  padding:9px 20px;cursor:pointer}
-.scbar button:hover{background:var(--forest-soft);color:#fff}
+.scbar button:hover{background:var(--act2);color:#fff}
 .scbar button:disabled{opacity:.55;cursor:default}
 .scbar button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.scnote{padding:9px 16px;font-size:13px;color:var(--fg2);border-top:1px solid var(--line)}
+.scnote{padding:9px 16px;font-size:14px;color:var(--fg2);border-top:1px solid var(--line)}
 .scnote.unpaired{background:var(--warn-b);border-left:3px solid var(--warn)}
 /* 1.15.0 credentials */
 .creds{margin:16px 0 6px}
 .cred-tools{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
-.cred-refresh{background:var(--forest);color:var(--gold-light);font-family:var(--font-display);
- font-weight:700;font-size:14px;border:1px solid var(--forest-deep);border-radius:var(--r-sm);
+.cred-refresh{background:var(--act);color:var(--gold-light);font-family:var(--font-display);
+ font-weight:700;font-size:15px;border:1px solid var(--act);border-radius:var(--r-sm);
  padding:9px 18px;cursor:pointer}
-.cred-refresh:hover{background:var(--forest-soft);color:#fff}
-.cred-pass{display:flex;flex-direction:column;gap:4px;font-size:11px;font-family:var(--font-display);
- font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
-.cred-pass input{font:400 13.5px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+.cred-refresh:hover{background:var(--act2);color:#fff}
+.cred-pass{display:flex;flex-direction:column;gap:4px;font-size:13px;font-family:var(--font-display);
+ font-weight:600;color:var(--mute)}
+.cred-pass input{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:8px 11px;min-width:160px}
 .cred-list{display:flex;flex-direction:column;gap:6px}
 .cred-row{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--card);
  border:1px solid var(--line);border-radius:var(--r-sm)}
-.cred-name{font-family:var(--font-mono);font-weight:600;font-size:14px;color:var(--fg)}
-.cred-meta{color:var(--mute);font-size:12.5px;flex:1}
+.cred-name{font-family:var(--font-sans);font-weight:600;font-size:15px;color:var(--fg)}
+.cred-meta{color:var(--mute);font-size:14px;flex:1}
 .cred-dl{background:var(--card);color:var(--fg);border:1px solid var(--btn-edge);border-radius:var(--r-sm);
- font-size:13px;padding:6px 14px;cursor:pointer}
+ font-size:14px;padding:6px 14px;cursor:pointer}
 /* This button sits inside .wz-plan and the bootstrap block, and both use var(--bh). It
    used --bh itself, so it was EXACTLY the colour of the panel behind it, bounded by a
    --rule2 border at 1.47:1 against its own face: not a visible boundary, so it did not
@@ -8649,19 +9010,19 @@ footer code{background:var(--code-bg);padding:1px 5px;border-radius:var(--r-sm);
    the panel behind it. */
 .cred-dl:hover{background:var(--bh);border-color:var(--fg)}
 .cred-dl:focus-visible{outline:3px solid var(--btn-edge);outline-offset:2px}
-.cred-empty{color:var(--mute);font-size:13.5px;padding:4px 2px}
+.cred-empty{color:var(--mute);font-size:14px;padding:4px 2px}
 .cred-view{margin-top:12px}
 .cred-enrol{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:16px;
  display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .cred-pkg-why{margin:12px 0 8px;padding:10px 12px;background:var(--flag-fill,#F3E5D6);
-  border-left:3px solid var(--flag,#8A4B22);border-radius:4px;font-size:13px;line-height:1.5}
+  border-left:3px solid var(--flag,#8A4B22);border-radius:4px;font-size:14px;line-height:1.5}
 .cred-pkg-why b{color:var(--flag,#8A4B22)}
 .cred-qr{width:220px;height:220px;image-rendering:pixelated;background:#fff;padding:8px;border-radius:var(--r-sm)}
 /* The route that did not lead. Present on every credential, folded away so it does not
    compete with the one that should work, and open to one click when it does not. */
 .cred-fallback{margin:12px 0 2px;border-top:1px solid var(--line);padding-top:10px}
-.cred-fallback>summary{cursor:pointer;font-size:13px;color:var(--fg2);
- font-family:var(--font-mono);list-style:none;padding:2px 0}
+.cred-fallback>summary{cursor:pointer;font-size:14px;color:var(--fg2);
+ font-family:var(--font-sans);list-style:none;padding:2px 0}
 .cred-fallback>summary::-webkit-details-marker{display:none}
 .cred-fallback>summary::before{content:'+ ';color:var(--acc)}
 .cred-fallback[open]>summary::before{content:'- '}
@@ -8678,13 +9039,12 @@ footer code{background:var(--code-bg);padding:1px 5px;border-radius:var(--r-sm);
 /* An anchor styled as a button has to be a box, or the padding paints a pill the text
    then falls out of. */
 a.cred-refresh{display:inline-block;text-decoration:none}
-.cred-lines code{font-family:var(--font-mono);font-size:12px;color:var(--fg2);word-break:break-all}
+.cred-lines code{font-family:var(--font-mono);font-size:13.5px;color:var(--fg2);word-break:break-all}
 .cred-btns{display:flex;gap:10px}
 .cred-btns button{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);
- border-radius:var(--r-sm);font-size:13px;padding:6px 14px;cursor:pointer}
+ border-radius:var(--r-sm);font-size:14px;padding:6px 14px;cursor:pointer}
 /* 1.13.0 deploy */
-.depcard{margin:16px 0 6px;padding:22px;background:var(--card);border:1px solid var(--line);
- border-left:3px solid var(--gold);border-radius:var(--r-card);box-shadow:var(--shadow);
+.depcard{margin:16px 0 6px;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow);
  display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px}
 .depcard .fedpop-note,.depcard .fedpop-act,.depdry{grid-column:1/-1}
 /* The components block spans the whole card. Left in one 240px form column it could only
@@ -8698,7 +9058,7 @@ a.cred-refresh{display:inline-block;text-decoration:none}
    its column; everything else is a block and wants the width. */
 #wizard .wz-step>*{grid-column:1/-1}
 #wizard .wz-step>label{grid-column:auto}
-.depdry{font-size:13.5px;color:var(--fg2);display:flex;gap:8px;align-items:center}
+.depdry{font-size:14px;color:var(--fg2);display:flex;gap:8px;align-items:center}
 /* The run options are four sentences, not four form fields. As bare .depdry labels they
    inherited flex, which made the <b> and its explanation separate items, and the card's
    auto-fit grid then gave each one its own column: four narrow shreds of prose across one
@@ -8709,12 +9069,12 @@ a.cred-refresh{display:inline-block;text-decoration:none}
  line-height:1.5;grid-column:auto}
 .wz-runopts .runopt input{margin-top:3px}
 @media (max-width:760px){#wizard .wz-step>.wz-runopts{grid-template-columns:1fr}}
-.depstatus{margin:12px 0 0;font-family:var(--font-mono);font-size:13px;min-height:20px}
+.depstatus{margin:12px 0 0;font-family:var(--font-sans);font-size:14px;min-height:20px}
 .depstatus.run{color:var(--fg2)}
 .depstatus.ok{color:var(--ok)}
 .depstatus.err{color:var(--fail)}
-.deplog{margin:8px 0 6px;background:var(--forest-deep);color:var(--paper2);border-radius:var(--r-card);
- padding:14px 16px;font:400 12.5px/1.55 var(--font-mono);max-height:560px;overflow:auto;
+.deplog{margin:8px 0 6px;background:var(--act);color:var(--paper2);border-radius:var(--r-card);
+ padding:14px 16px;font:400 14px/1.55 var(--font-mono);max-height:560px;overflow:auto;
  min-height:60px;white-space:pre-wrap;overflow-wrap:break-word}
 .deplog:empty{display:none}
 /* 1.25.1: results and the build log span the whole card - they were living in one
@@ -8729,7 +9089,7 @@ a.cred-refresh{display:inline-block;text-decoration:none}
  padding:26px 28px;margin:18px 0}
 .firstrun .title{margin:0 0 6px}
 .fr-steps{margin:10px 0 18px 20px;display:flex;flex-direction:column;gap:8px;
- font-size:14.5px;color:var(--fg)}
+ font-size:15px;color:var(--fg)}
 .fr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px;
  margin:14px 0 18px}
 .fr-col{display:flex;flex-direction:column;gap:10px}
@@ -8740,50 +9100,50 @@ a.cred-refresh{display:inline-block;text-decoration:none}
 .fr-devices #fr-passwrap{max-width:340px}
 .fr-acts{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .fr-acts a.a-go{text-decoration:none;display:inline-block}
-.fr-alt{font-size:13.5px;color:var(--gold)}
+.fr-alt{font-size:14px;color:var(--gold)}
 /* 1.47.0 the File store, Finder-shaped */
 .st-finder{border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;
  border-collapse:separate;border-spacing:0;width:100%}
 .st-finder thead th{background:var(--bh);cursor:pointer;user-select:none;position:sticky;top:0;
- font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);
+ font-size:13px;color:var(--mute);
  padding:9px 12px;text-align:left}
 .st-finder thead th:hover{color:var(--fg)}
 .st-row{cursor:default}
-.st-row td{padding:7px 12px;border-top:1px solid var(--line);font-size:13.5px}
+.st-row td{padding:7px 12px;border-top:1px solid var(--line);font-size:14px}
 .st-row:nth-child(even) td{background:color-mix(in srgb, var(--bh) 35%, transparent)}
 .st-row:hover td{background:var(--hover)}
-.st-row.sel td{background:var(--gold);color:#113308}
+.st-row.sel td{background:var(--act);color:#ffffff}
 .st-row.sel .st-kind,.st-row.sel .lib-num,.st-row.sel .lib-date{color:#1c2a12}
 .st-ico{width:16px;height:16px;vertical-align:-3px;margin-right:7px}
 .st-name{font-weight:500}
-.st-kind,.lib-date{color:var(--mute);font-size:12.5px}
+.st-kind,.lib-date{color:var(--mute);font-size:14px}
 .st-folder.on{border-color:var(--gold);background:var(--bh);box-shadow:inset 0 -3px 0 var(--gold)}
 .st-toolbar{display:flex;align-items:center;gap:10px;margin:10px 0 8px;padding:8px 12px;
  background:var(--card);border:1px solid var(--gold);border-radius:var(--r-sm)}
 .st-toolbar[hidden]{display:none}
-.st-selname{font-weight:600;font-size:13.5px}
+.st-selname{font-weight:600;font-size:14px}
 .st-tb-dl{text-decoration:none}
 
 .cap-matrix{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:8px 0 16px}
 .cap-row{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px}
 .cap-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
-.cap-where{font-size:12px;color:var(--mute);margin-bottom:6px}
-.cap-what{font-size:13px}
+.cap-where{font-size:13.5px;color:var(--mute);margin-bottom:6px}
+.cap-what{font-size:14px}
 .conns{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:6px 0 14px}
 .conn{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px}
 .conn-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.conn-route{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);
+.conn-route{font-size:13px;color:var(--mute);
  background:var(--bh);border-radius:var(--r-pill);padding:3px 9px}
-.conn-meta{font-size:12px;color:var(--mute);margin:6px 0 10px}
+.conn-meta{font-size:13.5px;color:var(--mute);margin:6px 0 10px}
 .conn-acts{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.conn-au{display:flex;flex-direction:column;font-size:11px;color:var(--mute);gap:2px}
+.conn-au{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
 .onto-wrap{margin:10px 0 6px;border:1px solid var(--line);border-radius:var(--r-card);padding:0 16px}
 .onto-sum{cursor:pointer;padding:12px 2px;font-weight:600;list-style:none}
 .onto-sum::-webkit-details-marker{display:none}
 .ontos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;padding-bottom:14px}
 .onto{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px;
  display:flex;flex-direction:column;gap:8px}
-.onto-d{font-size:12.5px;color:var(--mute);flex:1}
+.onto-d{font-size:14px;color:var(--mute);flex:1}
 .onto-custom{margin:6px 0 12px}
 form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
 .a-danger,.st-tb-del,.vv-del,.lib-del,.cn-revoke{background:transparent;border:1px solid var(--fail);
@@ -8792,7 +9152,7 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
 .kv-sync{margin:8px 0;border:1px solid var(--line);border-radius:var(--r-card);padding:0 14px 10px}
 .sync-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 @media(max-width:900px){.sync-cols{grid-template-columns:1fr}}
-.sync-h{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:14px 0 8px}
+.sync-h{font-size:13.5px;color:var(--mute);margin:14px 0 8px}
 .sync-peer{background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:8px}
 .sync-peer-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 /* A tick is an action on a far box, so the row carries what the far box said happened. */
@@ -8801,10 +9161,10 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
  align-items:center;padding:6px 8px;border-radius:var(--r-sm);cursor:pointer}
 .tick-row:hover{background:var(--bh)}
 .tick-row.locked{cursor:default;opacity:.8}
-.tick-name{font-weight:600;font-size:13px}
-.tick-note{font-family:var(--font-mono);font-size:11px;color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tick-send{font-size:11px;padding:3px 9px}
-.sync-more{margin:6px 0 2px}.sync-more>summary{cursor:pointer;font-size:12px;color:var(--mute);font-family:var(--font-mono)}
+.tick-name{font-weight:600;font-size:14px}
+.tick-note{font-family:var(--font-sans);font-size:13px;color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tick-send{font-size:13px;padding:3px 9px}
+.sync-more{margin:6px 0 2px}.sync-more>summary{cursor:pointer;font-size:13.5px;color:var(--mute);font-family:var(--font-sans)}
 .sync-setup{margin:26px 0 0;border-top:1px solid var(--line);padding-top:10px}
 .sync-setup>summary{cursor:pointer;list-style:none}.sync-setup>summary::-webkit-details-marker{display:none}
 .sync-setup>summary::before{content:'+ ';color:var(--acc)}.sync-setup[open]>summary::before{content:'- '}
@@ -8820,50 +9180,49 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
 .vv-renwrap{display:flex;align-items:flex-end;gap:10px;margin:8px 0;padding:10px 12px;
  background:var(--card);border:1px solid var(--gold);border-radius:var(--r-sm)}
 .vv-renwrap[hidden]{display:none}
-.onto-custom summary{cursor:pointer;font-size:13px;color:var(--acc);padding:6px 0}
-.onto-json{width:100%;min-height:140px;font-family:var(--font-mono);font-size:12.5px;
+.onto-custom summary{cursor:pointer;font-size:14px;color:var(--acc);padding:6px 0}
+.onto-json{width:100%;min-height:140px;font-family:var(--font-mono);font-size:14px;
  padding:10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);
  color:var(--fg);box-sizing:border-box}
 .route-tabs{display:flex;gap:6px;margin:4px 0 12px}
 .route-tab{background:var(--card);border:1px solid var(--line);border-radius:var(--r-pill);
- padding:8px 16px;cursor:pointer;font-size:13px;color:var(--fg)}
+ padding:8px 16px;cursor:pointer;font-size:14px;color:var(--fg)}
 .route-tab.on{border-color:var(--gold);background:var(--bh);font-weight:600}
 .route-panel{margin-bottom:10px}
 .peer-tile{opacity:.85;border-style:dashed;cursor:default}
 .prop-cell{display:flex;flex-direction:column;gap:4px}
-.prop-why-top{font-size:12.5px;color:var(--mute);padding:2px 4px}
+.prop-why-top{font-size:14px;color:var(--mute);padding:2px 4px}
 .conn-new{background:var(--card);border:1px solid var(--gold);border-radius:var(--r-card);padding:16px}
 .cn-field{display:flex;gap:10px;align-items:baseline;margin:6px 0}
-.cn-field span{width:80px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
-.cn-field code{font-size:12.5px;word-break:break-all}
+.cn-field span{width:80px;font-size:13px;color:var(--mute)}
+.cn-field code{font-size:14px;word-break:break-all}
 .cn-tok{color:var(--gold);font-weight:600}
 .act-feed{border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
 .act-row{display:grid;grid-template-columns:70px 1fr 140px 70px;gap:8px;padding:7px 12px;
- border-top:1px solid var(--line);font-size:12.5px;align-items:center}
+ border-top:1px solid var(--line);font-size:14px;align-items:center}
 .act-row:first-child{border-top:0}
-.act-t{color:var(--mute);font-family:var(--font-mono)}
-.act-w{color:var(--mute);font-family:var(--font-mono);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
-.act-r{text-align:right;color:var(--ok);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.act-t{color:var(--mute);font-family:var(--font-sans)}
+.act-w{color:var(--mute);font-family:var(--font-sans);font-size:13.5px;overflow:hidden;text-overflow:ellipsis}
+.act-r{text-align:right;color:var(--ok);font-size:13px;}
 .mcp-private{margin:6px 0 12px}
-.mcp-private summary{cursor:pointer;font-size:13px;color:var(--gold);padding:4px 0}
+.mcp-private summary{cursor:pointer;font-size:14px;color:var(--gold);padding:4px 0}
 .chatbox{border:1px solid var(--line);border-radius:var(--r-card);margin-top:12px;overflow:hidden}
-.chat-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.chat-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
 .chatlog{max-height:360px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
-.chat-u{align-self:flex-end;background:var(--gold);color:#113308;padding:8px 12px;border-radius:12px 12px 2px 12px;max-width:80%;font-size:13.5px}
-.chat-a{align-self:flex-start;background:var(--card);border:1px solid var(--line);padding:8px 12px;border-radius:12px 12px 12px 2px;max-width:85%;font-size:13.5px;white-space:pre-wrap}
-.chat-err{align-self:flex-start;color:var(--fail);font-size:13px}
-.chat-used{align-self:flex-start;font-size:11px;color:var(--mute);font-family:var(--font-mono)}
+.chat-u{align-self:flex-end;background:var(--act);color:#ffffff;padding:8px 12px;border-radius:12px 12px 2px 12px;max-width:80%;font-size:14px}
+.chat-a{align-self:flex-start;background:var(--card);border:1px solid var(--line);padding:8px 12px;border-radius:12px 12px 12px 2px;max-width:85%;font-size:14px;white-space:pre-wrap}
+.chat-err{align-self:flex-start;color:var(--fail);font-size:14px}
+.chat-used{align-self:flex-start;font-size:13px;color:var(--mute);font-family:var(--font-sans)}
 .chatbar{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .chatbar input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);color:var(--fg)}
-.chatbar button{padding:9px 18px;border:0;border-radius:var(--r-sm);background:var(--deep-green,#113308);color:#F7F6EB;cursor:pointer}
+.chatbar button{padding:9px 18px;border:0;border-radius:var(--r-sm);background:var(--deep-green,#ffffff);color:#F7F6EB;cursor:pointer}
 .cn-cfg{background:var(--code-bg);color:var(--code-fg);padding:12px;border-radius:var(--r-sm);
- overflow-x:auto;font-size:12px}
-.fr-timenote{margin:12px 0 8px;padding:10px 14px;background:var(--bh);
- border-left:3px solid var(--gold);border-radius:var(--r-sm);font-size:13px;color:var(--fg)}
+ overflow-x:auto;font-size:13.5px}
+.fr-timenote{margin:12px 0 8px;padding:10px 14px;background:var(--bh);border-radius:var(--r-sm);font-size:14px;color:var(--fg)}
 .fr-credout{margin:14px 0;background:var(--card);border:1px solid var(--ok);
  border-radius:var(--r-card);padding:14px 16px}
 .fr-dry{background:none;border:1px solid var(--line);color:var(--mute);border-radius:var(--r-sm);
- padding:10px 14px;font-size:13px;cursor:pointer}
+ padding:10px 14px;font-size:14px;cursor:pointer}
 .fr-dry:hover{border-color:var(--gold);color:var(--fg)}
 .fr-dry:disabled{opacity:.45;cursor:default}
 .wz-selfrow{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding-bottom:14px;
@@ -8872,31 +9231,31 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
 .seccard{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
  padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .sec-h{display:flex;justify-content:space-between;align-items:center}
-.sec-badge{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;
+.sec-badge{font-size:13px;padding:3px 8px;
  border-radius:var(--r-pill);font-weight:700;background:var(--bh);color:var(--mute)}
 .sec-badge.ok{background:var(--ok-b);color:var(--ok)}
 .sec-badge.warn{background:var(--warn-b);color:var(--warn-ink)}
-.sec-body{font-size:12.5px;color:var(--mute)}
-.sec-acts a{font-size:13px;font-weight:600;color:var(--acc)}
-.credrows{margin-top:8px;font-family:var(--font-mono);font-size:12.5px;
+.sec-body{font-size:14px;color:var(--mute)}
+.sec-acts a{font-size:14px;font-weight:600;color:var(--acc)}
+.credrows{margin-top:8px;font-family:var(--font-sans);font-size:14px;
  white-space:pre-wrap;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:3px}
 .cz-colwrap{display:flex;align-items:center;gap:10px}
 .cz-colwrap input[type=color]{width:46px;height:34px;padding:0;border:1px solid var(--line);
  border-radius:var(--r-sm);background:none;cursor:pointer}
-.cz-colwrap code{font-size:12.5px;color:var(--mute)}
+.cz-colwrap code{font-size:14px;color:var(--mute)}
 .mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 /* the loadout editor: tick what a box carries */
 .lo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:12px 0}
-.lo-item{display:flex;align-items:center;gap:8px;font:500 13px var(--font-display);
+.lo-item{display:flex;align-items:center;gap:8px;font:500 14px var(--font-display);
  padding:9px 11px;border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer;background:var(--card)}
 .lo-item:hover{background:var(--hover)}
-.lo-item input{margin:0;flex:0 0 auto;accent-color:var(--forest)}
+.lo-item input{margin:0;flex:0 0 auto;accent-color:var(--act)}
 .lo-item input:disabled{opacity:.6}
-.lo-req{margin-left:auto;font:600 9px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.lo-req{margin-left:auto;font:600 13px var(--font-sans);color:var(--mute)}
 .mod{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
  padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .mod-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.mod-b{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;
+.mod-b{font-size:13px;padding:3px 8px;
  border-radius:var(--r-pill);font-weight:700}
 .mod-b.ok{background:var(--ok-b);color:var(--ok)}
 /* 2.36.0 contrast: .drift carried a hard-coded #4a3d10 while every sibling used
@@ -8904,14 +9263,14 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
    below AA (4.5:1) and both appear on the Modules panel and the AI page. */
 .mod-b.drift{background:var(--warn-b);color:var(--warn-ink)}
 .mod-b.abs{background:var(--bh);color:var(--fg2)}
-.mod-d{font-size:12.5px;color:var(--mute)}
-.mod-act{font-size:13px;font-weight:600;color:var(--acc)}
+.mod-d{font-size:14px;color:var(--mute)}
+.mod-act{font-size:14px;font-weight:600;color:var(--acc)}
 .mod form.action{margin:0;padding:0;border:0;background:none}
 .eud-strip{display:flex;gap:18px;align-items:center;justify-content:space-between;
- background:var(--card);border:1px solid var(--line);border-left:3px solid var(--gold);
+ background:var(--card);border:1px solid var(--line);
  border-radius:var(--r-card);padding:14px 18px;margin:0 0 14px}
 .eud-qr{width:110px;height:110px;background:#fff;padding:6px;border-radius:6px;flex:0 0 auto}
-.wz-comp-t{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+.wz-comp-t{display:block;font-size:13.5px;
  color:var(--mute);margin-bottom:7px}
 /* Two columns from 560px. Eight options in one tall column made the step scroll for no
    reason, and it sits in a .fl column that uppercases its children, so the labels came out
@@ -8919,46 +9278,46 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
 /* The target choice: the first decision, so it looks like one. Two equal cards, the
    chosen one marked, each naming the machine it means rather than the action it takes. */
 .wz-target{grid-column:1/-1;margin:0 0 12px}
-.wz-target-q{font-family:var(--font-display);font-weight:600;font-size:13px;margin:0 0 8px}
+.wz-target-q{font-family:var(--font-display);font-weight:600;font-size:14px;margin:0 0 8px}
 .wz-target-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
 .wz-tbtn{text-align:left;cursor:pointer;padding:12px 14px;border-radius:var(--r-sm);
   background:var(--card);border:1px solid var(--btn-edge);color:var(--fg);font:inherit}
-.wz-tbtn b{display:block;font-family:var(--font-display);font-size:14px;margin:0 0 3px}
-.wz-tbtn span{display:block;font-size:12.5px;color:var(--muted);line-height:1.45}
+.wz-tbtn b{display:block;font-family:var(--font-display);font-size:15px;margin:0 0 3px}
+.wz-tbtn span{display:block;font-size:14px;color:var(--muted);line-height:1.45}
 .wz-tbtn.on{border-color:var(--accent);border-width:2px;padding:11px 13px;
   background:var(--sunk,var(--bh))}
-.wz-target-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.wz-target-note{margin:8px 0 0;font-size:14px;color:var(--muted)}
 .wz-tbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .wz-plan{grid-column:1/-1;padding:12px 14px;background:var(--bh);border:1px dashed var(--gold);border-radius:var(--r-sm);margin:0 0 6px}
-.wz-plan #wz-planres{white-space:pre-line;font-size:13px}
+.wz-plan #wz-planres{white-space:pre-line;font-size:14px}
 .wz-comps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;
  text-transform:none;letter-spacing:0}
 @media (min-width:860px){.wz-comps{grid-template-columns:repeat(3,1fr)}}
 .wz-comp{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;background:var(--card);
- border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer;font-size:13.5px;
+ border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer;font-size:14px;
  text-transform:none;letter-spacing:0;font-family:var(--font-sans);color:var(--ink)}
 .wz-comp b{font-weight:600}
 .wz-comp:has(input:checked){border-color:var(--gold);background:var(--bh)}
-.wz-comp small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.wz-comp small{display:block;color:var(--mute);font-size:13.5px;margin-top:2px}
 .wz-deps{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
 .wz-dep{display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--card);
- border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:var(--r-sm);
- cursor:pointer;font-size:13px}
+ border:1px solid var(--line);border-radius:var(--r-sm);
+ cursor:pointer;font-size:14px}
 .wz-dep:hover{background:var(--bh)}
-.wz-dep .meta{font-size:11.5px;color:var(--mute)}
+.wz-dep .meta{font-size:13.5px;color:var(--mute)}
 .wz-dep .wzd-del{background:none;border:none;color:var(--mute);cursor:pointer;font-size:15px}
-.cred-pass .req{color:var(--warn);font-size:11px;margin-left:6px}
+.cred-pass .req{color:var(--warn);font-size:13px;margin-left:6px}
 .wz-step{border:1px solid var(--line);border-radius:var(--r-card);padding:18px 22px;margin:0}
-.wz-step legend{font-family:var(--font-display);font-weight:700;font-size:14px;color:var(--fg);
+.wz-step legend{font-family:var(--font-display);font-weight:700;font-size:15px;color:var(--fg);
  padding:0 8px}
 .wz-step.locked{opacity:.45;pointer-events:none}
-.wz-access{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;font-size:13.5px;
+.wz-access{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;font-size:14px;
  color:var(--fg2);padding:12px;background:var(--bh);border-radius:var(--r-sm)}
 .wz-acc-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.wz-pub{display:block;font-family:var(--font-mono);font-size:11.5px;word-break:break-all;
+.wz-pub{display:block;font-family:var(--font-mono);font-size:13.5px;word-break:break-all;
  background:var(--code-bg);color:var(--code-fg);padding:10px 12px;border-radius:var(--r-sm);
  user-select:all}
-.wz-keytext{width:100%;min-height:120px;font-family:var(--font-mono);font-size:11.5px;
+.wz-keytext{width:100%;min-height:120px;font-family:var(--font-mono);font-size:13.5px;
  background:var(--code-bg);color:var(--code-fg);border:1px solid var(--line);
  border-radius:var(--r-sm);padding:10px 12px;resize:vertical}
 .wz-lib{display:flex;flex-direction:column;gap:6px;grid-column:1/-1}
@@ -8966,102 +9325,92 @@ form.action.flash{outline:2px solid var(--gold);outline-offset:3px}
  border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer}
 .wz-pkg:has(input:checked){border-color:var(--gold);background:var(--bh)}
 .wz-credrow{display:flex;gap:10px;margin-bottom:8px}
-.wz-credrow input{font:400 13.5px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+.wz-credrow input{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:8px 11px}
 .wzc-del{background:var(--fail-b);border:1px solid var(--fail);color:var(--fg);
  border-radius:var(--r-sm);padding:0 12px;cursor:pointer}
-#wz-arch{font:400 13.5px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+#wz-arch{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:8px 11px}
 label.cred-dl{cursor:pointer}
 /* 1.18.0 the Library page (Finder-like filestore) */
-.brand{font-family:var(--font-display);font-weight:800;font-size:19px;letter-spacing:-.01em;
- color:var(--hdr-fg);margin-left:2px}
-.outword-t{font-size:11px;margin-right:4px}.themebtn.outword{width:auto;padding:0 10px;border-radius:14px}.themebtn{background:transparent;border:1px solid var(--hdr-mute);color:var(--hdr-fg);
- border-radius:var(--r-pill);width:32px;height:32px;font-size:15px;cursor:pointer;
- margin-left:14px;line-height:1;flex:0 0 auto;display:inline-flex;
- align-items:center;justify-content:center;text-decoration:none}
-.themebtn:hover{background:rgba(247,246,235,.12)}
-.themebtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .lib-status{color:var(--mute);font-weight:500}
 .lib-drop{margin:12px 0;border:2px dashed var(--rule2);border-radius:var(--r-card);
  background:var(--bh);padding:26px 18px;text-align:center;transition:border-color .12s,background .12s}
 .lib-drop.over{border-color:var(--gold);background:var(--hover)}
-.lib-drop-in{font-size:14.5px;color:var(--fg2);display:flex;gap:14px;align-items:center;
+.lib-drop-in{font-size:15px;color:var(--fg2);display:flex;gap:14px;align-items:center;
  justify-content:center;flex-wrap:wrap}
-.lib-link{color:var(--forest);font-weight:700;text-decoration:underline;cursor:pointer}
+.lib-link{color:var(--act);font-weight:700;text-decoration:underline;cursor:pointer}
 :root:not([data-theme=light]) .lib-link{color:var(--gold)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .lib-link{color:var(--gold)}}
-.lib-archwrap{font-size:12.5px;color:var(--mute)}
-.lib-arch-sel{font:400 13px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+.lib-archwrap{font-size:14px;color:var(--mute)}
+.lib-arch-sel{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:6px 9px;margin-left:6px}
 .lib-bar{width:100%;margin-top:12px}
-.lib-table{width:100%;border-collapse:collapse;margin:6px 0;font-size:14px}
-.lib-table th{text-align:left;font-family:var(--font-display);font-weight:700;font-size:11.5px;
- letter-spacing:.05em;text-transform:uppercase;color:var(--mute);padding:8px 12px;
+.lib-table{width:100%;border-collapse:collapse;margin:6px 0;font-size:15px}
+.lib-table th{text-align:left;font-family:var(--font-display);font-weight:700;font-size:13.5px;color:var(--mute);padding:8px 12px;
  border-bottom:1px solid var(--line)}
 .lib-sortable{cursor:pointer;user-select:none}
 .lib-sortable:hover{color:var(--fg)}
 .lib-table td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
-.lib-name{font-family:var(--font-mono);font-weight:600;color:var(--fg)}
+.lib-name{font-family:var(--font-sans);font-weight:600;color:var(--fg)}
 .lib-ico{margin-right:9px;font-size:16px}
-.lib-arch{font-family:var(--font-mono);font-size:11.5px;background:var(--bh);
+.lib-arch{font-family:var(--font-sans);font-size:13.5px;background:var(--bh);
  border:1px solid var(--line);border-radius:var(--r-pill);padding:2px 10px;color:var(--fg2)}
-.lib-num,.lib-date{font-family:var(--font-mono);font-size:12.5px;color:var(--fg2);white-space:nowrap}
+.lib-num,.lib-date{font-family:var(--font-sans);font-size:14px;color:var(--fg2);white-space:nowrap}
 .lib-acts{display:flex;gap:8px;justify-content:flex-end}
-.lib-dl{background:var(--forest);color:var(--gold-light);text-decoration:none;font-family:var(--font-display);
- font-weight:700;font-size:12.5px;padding:6px 14px;border-radius:var(--r-sm);border:1px solid var(--forest-deep)}
-.lib-dl:hover{background:var(--forest-soft);color:#fff}
+.lib-dl{background:var(--act);color:var(--gold-light);text-decoration:none;font-family:var(--font-display);
+ font-weight:700;font-size:14px;padding:6px 14px;border-radius:var(--r-sm);border:1px solid var(--act)}
+.lib-dl:hover{background:var(--act2);color:#fff}
 .lib-del{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);
- font-size:12.5px;padding:6px 12px;cursor:pointer}
+ font-size:14px;padding:6px 12px;cursor:pointer}
 .lib-del:hover{background:var(--fail-b);border-color:var(--fail)}
 .lib-fetchrow{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .lib-log:empty{display:none}
 /* 1.19.0 store file manager */
 .st-crumb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 10px;
- font-family:var(--font-mono);font-size:13px}
-.st-crumb a{color:var(--forest);text-decoration:none;font-weight:600}
+ font-family:var(--font-sans);font-size:14px}
+.st-crumb a{color:var(--act);text-decoration:none;font-weight:600}
 :root:not([data-theme=light]) .st-crumb a{color:var(--gold)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .st-crumb a{color:var(--gold)}}
 .st-crumb a:hover{text-decoration:underline}
 .st-sep{color:var(--mute)}
 .st-folders{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .st-folder{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);
- border-radius:var(--r-card);padding:12px 16px;cursor:pointer;font-size:14px;color:var(--fg)}
+ border-radius:var(--r-card);padding:12px 16px;cursor:pointer;font-size:15px;color:var(--fg)}
 .st-folder:hover{background:var(--hover);border-color:var(--rule2)}
 .st-fname{font-family:var(--font-display);font-weight:700}
-.st-fmeta{color:var(--mute);font-size:12px;font-family:var(--font-mono)}
+.st-fmeta{color:var(--mute);font-size:13.5px;font-family:var(--font-sans)}
 .st-drop{margin:0 0 12px;border:2px dashed var(--rule2);border-radius:var(--r-card);
  background:var(--bh);padding:20px 18px;text-align:center;transition:border-color .12s,background .12s}
 .st-drop.over{border-color:var(--gold);background:var(--hover)}
-.st-arch{font:400 13px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+.st-arch{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:6px 9px}
-.st-name{font-family:var(--font-mono);font-weight:600;color:var(--fg)}
-.st-move{font:400 12.5px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
+.st-name{font-family:var(--font-sans);font-weight:600;color:var(--fg)}
+.st-move{font:400 14px/1.4 var(--font-sans);color:var(--fg);background:var(--card);
  border:1px solid var(--rule2);border-radius:var(--r-sm);padding:5px 8px}
 .st-newfolder{margin-left:6px}
 .st-bar{width:100%;margin-top:12px}
 .st-log:empty{display:none}
 .cred-del{background:var(--bh);color:var(--fg);border:1px solid var(--rule2);border-radius:var(--r-sm);
- font-size:13px;padding:6px 14px;cursor:pointer}
+ font-size:14px;padding:6px 14px;cursor:pointer}
 /* 1.20.0 vault editor */
-.st-edit{background:var(--forest);color:var(--gold-light);border:1px solid var(--forest-deep);
- border-radius:var(--r-sm);font-size:12.5px;padding:6px 12px;cursor:pointer;font-weight:700;
+.st-edit{background:var(--act);color:var(--gold-light);border:1px solid var(--act);
+ border-radius:var(--r-sm);font-size:14px;padding:6px 12px;cursor:pointer;font-weight:700;
  font-family:var(--font-display)}
-.st-edit:hover{background:var(--forest-soft);color:#fff}
-.st-editor{margin:14px 0;background:var(--card);border:1px solid var(--line);
- border-left:3px solid var(--gold);border-radius:var(--r-card);box-shadow:var(--shadow)}
+.st-edit:hover{background:var(--act2);color:#fff}
+.st-editor{margin:14px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow)}
 .st-ed-head{display:flex;gap:10px;align-items:center;padding:10px 14px;
  border-bottom:1px solid var(--line);background:var(--bh)}
 .st-ed-head .spacer{flex:1}
 .st-ed-text{display:block;width:100%;box-sizing:border-box;min-height:380px;border:0;resize:vertical;
- background:var(--card);color:var(--fg);font:400 13.5px/1.6 var(--font-mono);padding:14px 16px}
+ background:var(--card);color:var(--fg);font:400 14px/1.6 var(--font-mono);padding:14px 16px}
 .st-ed-text:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 /* 1.21.0 vault viewer (in the image of Vault Viewer v1.1.0) */
 .vv-wrap{max-width:1480px}
 .vv-bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:10px 0}
 .vv-locwrap.dragover{outline:2px solid var(--gold);border-radius:6px}
-.vv-locwrap{font-size:12.5px;color:var(--mute)}
-.vv-loc{font-family:var(--font-mono);font-weight:600;color:var(--fg2)}
+.vv-locwrap{font-size:14px;color:var(--mute)}
+.vv-loc{font-family:var(--font-sans);font-weight:600;color:var(--fg2)}
 .vv-panes{display:grid;grid-template-columns:290px 1fr;gap:0;border:1px solid var(--line);
  border-radius:var(--r-card);overflow:hidden;background:var(--card);box-shadow:var(--shadow);
  min-height:560px}
@@ -9072,23 +9421,23 @@ label.cred-dl{cursor:pointer}
 .vv-tree>ul{padding-left:4px}
 .tree li{margin:1px 0}
 .tree .folder>.row,.tree .file>.row{display:flex;align-items:center;gap:5px;padding:3px 7px;
- border-radius:6px;cursor:pointer;font-size:13px;color:var(--fg);white-space:nowrap;
+ border-radius:6px;cursor:pointer;font-size:14px;color:var(--fg);white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis}
 .tree .row:hover{background:var(--hover)}
-.tree .file.active>.row{background:var(--hover);color:var(--forest);font-weight:600}
+.tree .file.active>.row{background:var(--hover);color:var(--act);font-weight:600}
 :root:not([data-theme=light]) .tree .file.active>.row{color:var(--gold)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .tree .file.active>.row{color:var(--gold)}}
-.tree .row.selfolder{outline:1px dashed var(--gold-deep)}
-.tree .twirl{width:12px;flex:0 0 12px;color:var(--mute);transition:transform .12s;font-size:10px}
+.tree .row.selfolder{outline:1px dashed var(--rule2)}
+.tree .twirl{width:12px;flex:0 0 12px;color:var(--mute);transition:transform .12s;font-size:13px}
 .tree .folder.collapsed>ul{display:none}
 .tree .folder.collapsed>.row .twirl{transform:rotate(-90deg)}
-.tree .ico{flex:0 0 14px;opacity:.65;font-size:12px}
+.tree .ico{flex:0 0 14px;opacity:.65;font-size:13.5px}
 .vv-main{overflow:auto;padding:20px 26px;max-height:78vh}
-.vv-welcome{color:var(--mute);font-size:14px;padding:30px 10px}
-.vv-crumb{font-family:var(--font-mono);font-size:11.5px;color:var(--mute);margin-bottom:12px}
-.md{max-width:820px;font-size:14.5px;line-height:1.65}
+.vv-welcome{color:var(--mute);font-size:15px;padding:30px 10px}
+.vv-crumb{font-family:var(--font-sans);font-size:13.5px;color:var(--mute);margin-bottom:12px}
+.md{max-width:820px;font-size:15px;line-height:1.65}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{font-family:var(--font-display);line-height:1.2;
- margin:1.4em 0 .5em;font-weight:700;color:var(--forest)}
+ margin:1.4em 0 .5em;font-weight:700;color:var(--act)}
 :root:not([data-theme=light]) .md h1,:root:not([data-theme=light]) .md h2,
 :root:not([data-theme=light]) .md h3,:root:not([data-theme=light]) .md h4{color:var(--gold)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .md h1,
@@ -9102,7 +9451,7 @@ label.cred-dl{cursor:pointer}
    default, which is 1.89:1 on the dark card. Anything with its own class
    keeps it. */
 main a:not([class]){color:var(--acc);text-decoration:underline}
-.md a.wikilink{color:var(--forest);cursor:pointer;text-decoration:underline;
+.md a.wikilink{color:var(--act);cursor:pointer;text-decoration:underline;
  text-decoration-style:dashed;text-underline-offset:2px}
 :root:not([data-theme=light]) .md a.wikilink{color:var(--gold)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .md a.wikilink{color:var(--gold)}}
@@ -9111,7 +9460,7 @@ main a:not([class]){color:var(--acc);text-decoration:underline}
  padding:.12em .4em;border-radius:4px;font-size:.88em}
 .md pre{background:var(--code-bg);padding:14px 16px;border-radius:8px;overflow:auto;margin:1em 0}
 .md pre code{background:none;padding:0;font-size:.86em;line-height:1.5}
-.md blockquote{margin:1em 0;padding:.3em 1em;border-left:3px solid var(--gold);
+.md blockquote{margin:1em 0;padding:.3em 1em;
  color:var(--fg2);background:var(--bh);border-radius:0 6px 6px 0}
 .md ul,.md ol{margin:.6em 0;padding-left:1.6em}
 .md li{margin:.2em 0}
@@ -9122,24 +9471,24 @@ main a:not([class]){color:var(--acc);text-decoration:underline}
 .md th{background:var(--bh);font-family:var(--font-display);font-weight:700;font-size:.85em}
 .md img{max-width:100%;border-radius:6px}
 .md hr{border:0;border-top:1px solid var(--line);margin:1.6em 0}
-.md mark{background:var(--gold-light);color:var(--ink);padding:0 3px;border-radius:3px}
+.md mark{background:#ffe38a;color:#13232b;padding:0 3px;border-radius:3px}
 .vv-tag{font-family:var(--font-mono);font-size:.85em;background:var(--bh);
  border:1px solid var(--line);border-radius:var(--r-pill);padding:1px 8px;color:var(--fg2)}
 .vv-fm{margin:0 0 14px;border:1px solid var(--line);border-radius:var(--r-sm);
- background:var(--bh);font-size:12.5px}
+ background:var(--bh);font-size:14px}
 .vv-fm summary{padding:6px 10px;cursor:pointer;color:var(--mute);
  font-family:var(--font-display);font-weight:600}
 .vv-fm table{margin:4px 10px 8px;border-collapse:collapse}
 .vv-fm td{padding:2px 10px 2px 0;color:var(--fg2);vertical-align:top}
-.vv-fm td:first-child{font-family:var(--font-mono);color:var(--mute);white-space:nowrap}
-.vv-embed{border:1px solid var(--line);border-left:3px solid var(--gold-deep);
+.vv-fm td:first-child{font-family:var(--font-sans);color:var(--mute);white-space:nowrap}
+.vv-embed{border:1px solid var(--line);border-left:3px solid var(--rule2);
  border-radius:var(--r-sm);padding:8px 14px;margin:.8em 0;background:var(--bh)}
-.vv-embed-t{font-family:var(--font-display);font-weight:700;font-size:12px;color:var(--mute);
+.vv-embed-t{font-family:var(--font-display);font-weight:700;font-size:13.5px;color:var(--mute);
  margin-bottom:4px}
 .vv-missing{color:var(--warn);font-size:.9em}
 .vv-ta{display:block;width:100%;box-sizing:border-box;min-height:60vh;border:1px solid var(--line);
  border-radius:var(--r-sm);resize:vertical;background:var(--card);color:var(--fg);
- font:400 13.5px/1.6 var(--font-mono);padding:14px 16px}
+ font:400 14px/1.6 var(--font-mono);padding:14px 16px}
 .vv-edbar{display:flex;gap:10px;margin-top:10px}
 .vv-uplab{display:inline-block}
 /* 1.8.0 federation map */
@@ -9155,11 +9504,11 @@ main a:not([class]){color:var(--acc);text-decoration:underline}
 .fnode:focus{outline:none}
 .fnode:focus .fnode-c{stroke:var(--focus);stroke-width:3}
 .fnode-t{fill:var(--fg);font-family:var(--font-display);font-weight:700;font-size:13px;pointer-events:none}
-.fnode-s{fill:var(--mute);font-family:var(--font-mono);font-size:10.5px;pointer-events:none}
+.fnode-s{fill:var(--mute);font-family:var(--font-sans);font-size:10.5px;pointer-events:none}
 .fedlink{stroke:var(--gold);stroke-width:2}
 .fedlink.drag{stroke-dasharray:6 4}
-.fedlink.faint{stroke:var(--gold-deep);stroke-width:1;opacity:.5}
-.fedpeer{fill:var(--gold-deep);opacity:.7}
+.fedlink.faint{stroke:var(--rule2);stroke-width:1;opacity:.5}
+.fedpeer{fill:var(--rule2);opacity:.7}
 .fedpop{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
 .fedpop[hidden]{display:none}
 .fedpop-back{position:absolute;inset:0;background:rgba(10,31,5,.45)}
@@ -9169,23 +9518,23 @@ main a:not([class]){color:var(--acc);text-decoration:underline}
 .fedpop-h h3{margin:0;font-family:var(--font-display);font-size:16px;font-weight:700;flex:1}
 .fedpop-x{background:transparent;border:0;color:var(--mute);font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
 .fedpop-x:hover{color:var(--fg)}
-.fedpop-b{font-size:13.5px;color:var(--fg2);margin-bottom:12px}
+.fedpop-b{font-size:14px;color:var(--fg2);margin-bottom:12px}
 .fedpop-act{margin-top:12px}
 .fedpop-res{margin-top:10px}
 /* 1.10.0 federation rework: legend, edges, partners, link list */
-.fedlegend{display:flex;flex-wrap:wrap;gap:16px;margin:10px 0 2px;font-family:var(--font-mono);
- font-size:11.5px;color:var(--fg2)}
+.fedlegend{display:flex;flex-wrap:wrap;gap:16px;margin:10px 0 2px;font-family:var(--font-sans);
+ font-size:13.5px;color:var(--fg2)}
 .fl-i{display:inline-flex;align-items:center;gap:6px}
 .fl-dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--rule2);background:var(--card);flex:0 0 auto}
 .fl-dot.on{border-color:var(--ok)}.fl-dot.off{border-style:dashed}
 .fl-dot.ext{border-color:var(--blue);border-style:dotted}
 .fl-dot.unrec{border-color:var(--warn);border-style:dashed}
 .fedsteps{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 2px;padding:10px 14px;
- background:var(--bh);border-radius:var(--r-sm);font-size:13px;color:var(--fg2)}
+ background:var(--bh);border-radius:var(--r-sm);font-size:14px;color:var(--fg2)}
 .fedsteps b{color:var(--fg)}
-.fedhandle-c{fill:var(--gold);stroke:var(--forest-deep);stroke-width:1;cursor:crosshair}
-.fedhandle-t{fill:var(--forest-deep);font-size:11px;pointer-events:none}
-.fedhandle:hover .fedhandle-c{fill:var(--gold-warm)}
+.fedhandle-c{fill:var(--gold);stroke:var(--act);stroke-width:1;cursor:crosshair}
+.fedhandle-t{fill:var(--act);font-size:11px;pointer-events:none}
+.fedhandle:hover .fedhandle-c{fill:var(--act2)}
 .fnode.managed .fnode-c{cursor:move}
 .fnode.unrec .fnode-c{stroke:var(--warn);stroke-dasharray:5 3}
 .fl-edge{width:20px;height:0;border-top:2px dashed var(--gold);flex:0 0 auto}
@@ -9194,38 +9543,37 @@ main a:not([class]){color:var(--acc);text-decoration:underline}
 .fedge.live{stroke-dasharray:none;stroke-width:2.5}
 .fedge.drag{stroke:var(--gold);stroke-width:2;stroke-dasharray:6 4;opacity:.8}
 .fa-h{fill:var(--gold)}
-.fedge-t{fill:var(--fg2);font-family:var(--font-mono);font-size:10.5px;pointer-events:none}
+.fedge-t{fill:var(--fg2);font-family:var(--font-sans);font-size:10.5px;pointer-events:none}
 .fnode-c.ext{fill:var(--bh);stroke:var(--blue);stroke-dasharray:3 3}
-.fedlinks-h{font-family:var(--font-display);font-weight:700;font-size:12px;letter-spacing:.04em;
- text-transform:uppercase;color:var(--mute);margin:4px 0 6px}
+.fedlinks-h{font-family:var(--font-display);font-weight:700;font-size:13.5px;color:var(--mute);margin:4px 0 6px}
 .fedlinks{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
-.fedlink-row{display:flex;align-items:center;gap:10px;font-size:13px;padding:7px 10px;
+.fedlink-row{display:flex;align-items:center;gap:10px;font-size:14px;padding:7px 10px;
  background:var(--bh);border-radius:var(--r-sm)}
 .fedlink-row>span{flex:1}
-.fedlink-row .mono{font-family:var(--font-mono);font-size:11.5px;color:var(--mute)}
-.fl-live{color:var(--ok);font-weight:600;font-size:11px}
-.fl-cfg{color:var(--warn);font-weight:600;font-size:11px}
+.fedlink-row .mono{font-family:var(--font-mono);font-size:13.5px;color:var(--mute)}
+.fl-live{color:var(--ok);font-weight:600;font-size:13px}
+.fl-cfg{color:var(--warn);font-weight:600;font-size:13px}
 .fedforget{background:transparent;border:1px solid var(--line);color:var(--fg2);border-radius:var(--r-sm);
- padding:3px 9px;font-size:12px;cursor:pointer}
+ padding:3px 9px;font-size:13.5px;cursor:pointer}
 .fedforget:hover{background:var(--hover);border-color:var(--rule2)}
-.fedpop-note{font-size:11.5px;color:var(--mute);margin-top:8px}
+.fedpop-note{font-size:13.5px;color:var(--mute);margin-top:8px}
 .fedpop-known{background:var(--ok-b);border:1px solid var(--ok);color:var(--ok);border-radius:var(--r-sm);
- padding:8px 11px;margin-bottom:12px;font-size:12.5px}
+ padding:8px 11px;margin-bottom:12px;font-size:14px}
 .fedpop-card .fl{margin-top:10px}
-.fedpop-card .hint{display:block;margin-top:3px;font-size:11.5px;color:var(--mute)}
+.fedpop-card .hint{display:block;margin-top:3px;font-size:13.5px;color:var(--mute)}
 /* 2.10.0 federation clarity: the name under the circle, one label per pair, and the group
    said out loud everywhere a link is shown. */
 .fnode-n{fill:var(--fg);font-family:var(--font-display);font-weight:700;font-size:22px;pointer-events:none}
-.fnode-w{fill:var(--mute);font-family:var(--font-mono);font-size:11px;pointer-events:none}
+.fnode-w{fill:var(--mute);font-family:var(--font-sans);font-size:11px;pointer-events:none}
 .fnode-t,.fnode-s{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round;
  pointer-events:none}
 .fnode-t{fill:var(--fg);font-family:var(--font-display);font-weight:700;font-size:13px}
-.fnode-s{fill:var(--mute);font-family:var(--font-mono);font-size:10.5px}
+.fnode-s{fill:var(--mute);font-family:var(--font-sans);font-size:10.5px}
 .fnode-g{fill:var(--ok);font-weight:600}
 .fnode-g.none{fill:var(--fail)}
 /* the label is knocked out of whatever it crosses, so a line never eats a word */
 .fedge-t{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round;
- font-family:var(--font-mono);font-size:10.5px;pointer-events:none}
+ font-family:var(--font-sans);font-size:10.5px;pointer-events:none}
 .fedge-st{fill:var(--fg2)}
 .fedge-g{font-weight:600}
 .fedge-g.ok{fill:var(--ok)}.fedge-g.warn{fill:var(--warn)}.fedge-g.bad{fill:var(--fail)}
@@ -9234,49 +9582,194 @@ main a:not([class]){color:var(--acc);text-decoration:underline}
 /* how-to, in two columns: the link, then what crosses it - the order operators get wrong */
 .fedhow{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:12px 0 2px}
 .fedhow-c{background:var(--bh);border-radius:var(--r-sm);padding:12px 16px}
-.fedhow-c h3{margin:0 0 6px;font-family:var(--font-display);font-size:12px;font-weight:700;
- letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
-.fedhow-c ol{margin:0;padding-left:18px;font-size:13px;color:var(--fg2);line-height:1.55}
+.fedhow-c h3{margin:0 0 6px;font-family:var(--font-display);font-size:13.5px;font-weight:700;color:var(--mute)}
+.fedhow-c ol{margin:0;padding-left:18px;font-size:14px;color:var(--fg2);line-height:1.55}
 .fedhow-c li+li{margin-top:4px}
 .fedhow-c b{color:var(--fg)}
-.feddir{margin:10px 0 2px;padding:10px 14px;font-size:13px;color:var(--fg2);line-height:1.6;
- background:var(--card);border:1px solid var(--line);border-left:3px solid var(--gold);
+.feddir{margin:10px 0 2px;padding:10px 14px;font-size:14px;color:var(--fg2);line-height:1.6;
+ background:var(--card);border:1px solid var(--line);
  border-radius:var(--r-sm)}
 .feddir b{color:var(--fg)}
-.fl-g{font-family:var(--font-display);font-weight:700;font-size:10.5px;letter-spacing:.1em;
- text-transform:uppercase;color:var(--mute);min-width:56px}
+.fl-g{font-family:var(--font-display);font-weight:700;font-size:13px;color:var(--mute);min-width:56px}
 .fl-edge.arr{border-top-style:solid;position:relative}
-.fl-edge.arr::after{content:"▸";position:absolute;right:-7px;top:-9px;color:var(--gold);font-size:11px}
+.fl-edge.arr::after{content:"▸";position:absolute;right:-7px;top:-9px;color:var(--gold);font-size:13px}
 .fl-edge.both{border-top-style:solid;position:relative}
-.fl-edge.both::after{content:"▸";position:absolute;right:-7px;top:-9px;color:var(--gold);font-size:11px}
-.fl-edge.both::before{content:"◂";position:absolute;left:-7px;top:-9px;color:var(--gold);font-size:11px}
-.fl-chip{display:inline-block;padding:1px 7px;border-radius:999px;font-family:var(--font-mono);
- font-size:11px;font-weight:600;background:var(--bh);color:var(--fg2);border:1px solid var(--line)}
+.fl-edge.both::after{content:"▸";position:absolute;right:-7px;top:-9px;color:var(--gold);font-size:13px}
+.fl-edge.both::before{content:"◂";position:absolute;left:-7px;top:-9px;color:var(--gold);font-size:13px}
+.fl-chip{display:inline-block;padding:1px 7px;border-radius:999px;font-family:var(--font-sans);
+ font-size:13px;font-weight:600;background:var(--bh);color:var(--fg2);border:1px solid var(--line)}
 .fl-chip.ok{background:var(--ok-b);color:var(--ok);border-color:var(--ok)}
 .fl-chip.warn{background:var(--warn-b);color:var(--warn);border-color:var(--warn)}
 .fl-chip.bad{background:var(--fail-b);color:var(--fail);border-color:var(--fail)}
 .ai-help{margin:18px 0 12px;border-top:1px solid var(--line);padding-top:8px}
-.ai-help>summary{cursor:pointer;font-size:13px;color:var(--fg2)}
+.ai-help>summary{cursor:pointer;font-size:14px;color:var(--fg2)}
 .fedbox-strip{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin:6px 0 16px}
 .fedbox{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:12px 14px}
 .fedbox-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
-.fedbox-m{font-size:12.5px;color:var(--fg2);line-height:1.5}
+.fedbox-m{font-size:14px;color:var(--fg2);line-height:1.5}
 .fedrow-detail td{background:var(--bh);padding:12px 14px}
 .fedsides{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-bottom:8px}
-.fedside{background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;font-size:13px}
+.fedside{background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;font-size:14px}
 .fed-grp{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
-.fed-grp input{font:400 13px var(--font-mono);padding:5px 8px;border:1px solid var(--rule2);border-radius:var(--r-sm);background:var(--bg);color:var(--fg);max-width:180px}
-.fed-dials{margin:6px 0;padding-left:18px;font-size:12.5px}
+.fed-grp input{font:400 14px var(--font-mono);padding:5px 8px;border:1px solid var(--rule2);border-radius:var(--r-sm);background:var(--bg);color:var(--fg);max-width:180px}
+.fed-dials{margin:6px 0;padding-left:18px;font-size:14px}
 .fed-help{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
-.fed-help>summary{cursor:pointer;font-size:13px;color:var(--fg2)}
+.fed-help>summary{cursor:pointer;font-size:14px;color:var(--fg2)}
 .fl-num{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;
  border-radius:50%;border:2px solid var(--ok);font-family:var(--font-display);font-weight:700;
- font-size:11px;color:var(--fg);flex:0 0 auto}
-.fedtbl td:first-child{font-family:var(--font-display);font-size:12.5px}
+ font-size:13px;color:var(--fg);flex:0 0 auto}
+.fedtbl td:first-child{font-family:var(--font-display);font-size:14px}
 .fedtbl-ar{color:var(--acc);font-weight:700;padding:0 2px}
 .fedtbl-m{color:var(--mute)}
 .fedlink-row .fl-chip{margin-left:4px}
+/* ---- the page shapes the console is built from ------------------------------------ */
+.ptop{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:0 0 20px}
+.ptop>div{flex:1 1 320px;min-width:0}
+.ptop h1,h1.title{margin:0;font-family:var(--font-display);font-size:32px;line-height:1.15;font-weight:700;font-stretch:108%;
+ letter-spacing:-.015em;overflow-wrap:anywhere}
+.ptop p{margin:5px 0 0;font-size:17px;color:var(--mute);max-width:70ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:22px 26px;margin:0 0 20px}
+.card>h2,.card>.chead h2{margin:0 0 6px;font-family:var(--font-display);font-size:20px;font-weight:700;font-stretch:104%;letter-spacing:-.005em}
+.card>p{max-width:70ch}
+.lrow{display:flex;align-items:center;gap:12px 20px;border-top:1px solid var(--line);padding:16px 0}
+.lrow:first-child{border-top:0;padding-top:2px}.lrow:last-child{padding-bottom:2px}
+.lrow .m{flex:1;min-width:0}.lrow .m b{display:block;font-size:17px;font-weight:650;overflow-wrap:anywhere}
+.lrow .m p{margin:2px 0 0;color:var(--mute);font-size:15px;overflow-wrap:anywhere}
+.lrow .acts{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 18px;border-radius:var(--r-sm);
+ border:1px solid var(--acc);background:var(--card);color:var(--acc);font:650 15px var(--font-sans);text-decoration:none;cursor:pointer;
+ white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.p{background:var(--act);border-color:var(--act);color:var(--gold-light)}.btn.p:hover{background:var(--act2)}
+.btn.big{min-height:52px;padding:12px 28px;font-size:17px}
+.btn[disabled]{opacity:.5;cursor:default}
+.btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button.lnk,a.lnk{background:none;border:0;padding:6px 0;color:var(--acc);font:600 16px var(--font-sans);text-decoration:underline;
+ text-underline-offset:3px;cursor:pointer;text-align:left}
+button.lnk:focus-visible,a.lnk:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.stw{flex:0 0 156px;display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px}
+.stw i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--ok)}
+.stw.WARN i{background:var(--warn)}.stw.FAIL i,.stw.UNREACHABLE i{background:var(--fail)}
+.stw.OFFLINE i,.stw.UNKNOWN i,.stw.BUILD i{background:none;border:2.5px solid var(--off)}
+.subnav{display:flex;flex-wrap:wrap;gap:0 4px;border-bottom:1px solid var(--line);margin:0 0 22px}
+.subnav a{padding:9px 16px 10px;font:600 16px var(--font-sans);color:var(--mute);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.subnav a:hover{color:var(--fg)}
+.subnav a.on{color:var(--acc);border-bottom-color:var(--acc)}
+.subnav a:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 20px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:0 44px;margin:10px 0 0;padding:0}
+.facts div{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding:11px 0}
+.facts dt{font-weight:500}.facts dd{margin:0;color:var(--mute);text-align:right;overflow-wrap:anywhere;min-width:0}
+.acttbl{width:100%;border-collapse:collapse}.acttbl td{border-top:1px solid var(--line);padding:11px 14px 11px 0;vertical-align:top}
+.acttbl td:last-child{text-align:right;padding-right:0;color:var(--mute);white-space:nowrap}
+.estline{color:var(--mute);font-size:15px;margin:0 0 20px}
+.card .ah,.card section.actions{margin:0}
+main>section>.ah{background:none;border:0;padding:0 0 14px;display:block}
+main>section>.ah .title{font-size:32px}
+main>section>.ah .meta{display:block;font-size:16px;max-width:75ch;margin-top:5px}
+section.actions{border-radius:var(--r-card);margin-top:0;margin-bottom:20px}
+section.actions .title{font-size:20px}
+.sec-eye,.h3,.cat,.sync-h{font-stretch:104%}
+.sec-eye{font-size:20px;font-weight:700;color:var(--fg);margin:28px 0 10px}
+.spanel>.sec-eye:first-child{margin-top:0}
+.js .spanel:not(.on){display:none}
+.dflow-tabs{display:none}
+/* first build: numbered steps down the page */
+.firstrun{border-color:var(--line);padding:30px 34px 32px;margin:0 0 20px}
+.firstrun h1{margin:0 0 6px;font-size:32px;line-height:1.15;font-stretch:108%;letter-spacing:-.015em}
+.firstrun .lead{margin:0 0 22px;font-size:17px;color:var(--mute);max-width:70ch}
+.fstep{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px 36px;padding:24px 0;border-top:1px solid var(--line)}
+.fstep h2{margin:0;font-size:19px;font-weight:700;display:flex;gap:12px;align-items:center}
+.fstep h2 b{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--act);color:var(--gold-light);font-size:15px}
+.fstep .n{margin:6px 0 0 42px;color:var(--mute);font-size:15px}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px}.fgrid .wide{grid-column:1/-1}
+.fld{display:block;font-weight:600;font-size:15px}
+.fld input,.fld select{display:block;width:100%;height:46px;margin-top:5px;border:1px solid var(--rule2);border-radius:var(--r-sm);
+ background:var(--card);color:var(--fg);padding:0 12px;font:400 16px var(--font-sans)}
+.fld input[type=file]{height:auto;padding:12px}
+.fld input::file-selector-button{border:1px solid var(--acc);color:var(--acc);background:var(--card);border-radius:6px;padding:6px 14px;
+ font:650 15px var(--font-sans);margin-right:14px;cursor:pointer}
+.fld input:focus-visible,.fld select:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.fld .hint,.fld+.hint{display:block;font-weight:400;font-size:15px;color:var(--mute);margin-top:5px}
+.fopt{display:flex;justify-content:space-between;align-items:center;gap:6px 20px;flex-wrap:wrap;border-top:1px solid var(--line);padding:13px 0}
+.fopt+.fbody{padding:0 0 18px;max-width:720px}
+.firstrun .fr-acts{border-top:1px solid var(--line);padding-top:24px;gap:16px}
+.firstrun .alt{margin:20px 0 0}
+/* adding a server: one question to a screen */
+.js .wiz{display:grid;grid-template-columns:250px minmax(0,1fr);gap:40px}
+.wizsteps{list-style:none;margin:0;padding:0;display:none}.js .wizsteps{display:block}
+.wizsteps button{display:flex;gap:12px;align-items:center;width:100%;padding:9px 0;background:none;border:0;color:var(--mute);
+ font:600 16px var(--font-sans);text-align:left;cursor:pointer}
+.wizsteps button[disabled]{cursor:default}
+.wizsteps button b{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--rule2);font-size:15px}
+.wizsteps .on button{color:var(--fg)}.wizsteps .on b,.wizsteps .done b{background:var(--act);border-color:var(--act);color:var(--gold-light)}
+.wizsteps button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.js .wiz .wz-step:not(.on){display:none}
+.js .wiz .wz-step{border:0;padding:0;background:none;margin:0;opacity:1;pointer-events:auto}
+.wiz .wz-step legend{font-size:28px;font-weight:700;font-stretch:106%;padding:0;margin:0 0 16px;letter-spacing:-.01em}
+.wiznav{display:none;gap:14px;align-items:center;flex-wrap:wrap;margin-top:24px}.js .wiznav{display:flex}
+.ch{display:flex;gap:16px;align-items:flex-start;width:100%;border:1px solid var(--rule2);border-radius:var(--r-card);padding:16px 20px;
+ margin:0 0 12px;background:var(--card);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.ch i{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--rule2);margin-top:3px}
+.ch.on{border:2px solid var(--acc);padding:15px 19px}.ch.on i{border:6px solid var(--acc)}
+.ch b{display:block;font-size:17px;font-weight:650}.ch span span{display:block;color:var(--mute);font-size:15px;margin-top:2px}
+.ch:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.ch[disabled]{opacity:.65;cursor:default}
+@media(max-width:760px){.card{padding:18px 18px}.firstrun{padding:22px 18px}.fstep{grid-template-columns:1fr}.fstep .n{margin-left:0}
+ .fgrid{grid-template-columns:1fr}.lrow{flex-wrap:wrap}.lrow .m{flex:1 1 100%}.stw{flex:1 1 100%}.ptop h1,h1.title,main>section>.ah .title,.firstrun h1{font-size:27px}
+ .js .wiz{grid-template-columns:1fr;gap:18px}.js .wizsteps{display:flex;gap:6px}.wizsteps button span{display:none}.wizsteps button{width:auto}
+ .wz-credrow{flex-wrap:wrap}.subnav a{padding:9px 10px 10px;font-size:15px}.acttbl td:last-child{white-space:normal}}
+.board{display:block}
+.srow .tissues{margin:8px 0 0;padding:0;list-style:none}.srow .iss{display:block;padding:0;border:0;background:none}
+.srow .iss b{display:inline;font-size:15px;font-weight:600}.srow .iss-dt{color:var(--mute);font-size:15px;margin-left:8px}
+.srow{align-items:flex-start}.srow .stw{padding-top:2px}
+details.more{margin-top:10px}details.more>summary,details.fold>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:15px;
+ width:max-content;max-width:100%;padding:4px 0}
+details.more>summary{text-decoration:underline;text-underline-offset:3px}
+details.fold>summary{font-size:18px}details.fold[open]>summary{margin-bottom:12px}
+.quiet{color:var(--mute);margin:0}.todo .driftlist{margin:8px 0 0;padding-left:18px;font-size:15px;color:var(--mute)}
+.rawck{font-size:14px!important}.pair>.upcard:has(.up-res:not(:empty)){grid-column:1/-1}
+.buildcard{padding:30px 34px}.buildcard h2{font-size:24px}.buildcard p{font-size:17px;margin:6px 0 20px}
+.backlink{margin:0 0 8px}
+.wz-sub{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px 22px}
+.wz-sub[hidden]{display:none}.wz-sub>*{grid-column:1/-1}.wz-sub>label.fl{grid-column:auto}
+.wiz.enrolonly .nobuild{display:none}.wizmain{min-width:0;margin:0}.wz-step legend:focus{outline:none}
+.wz-filebtn:focus-within{outline:3px solid var(--focus);outline-offset:2px}.wz-deps-h{display:block;margin:0 0 4px}
+.wz-archlab{display:inline-flex;align-items:center;gap:8px;color:var(--mute);font-size:15px}
+#wizard .wz-step label.depdry{display:flex;gap:10px;align-items:flex-start}#wizard .wz-step label.depdry input{margin-top:4px;flex:none}
+.door{max-width:520px;padding-top:9vh}.door .card{padding:28px 30px}.door h1{margin:0 0 18px}
+.eud-strip.card{display:flex;justify-content:space-between;align-items:center;gap:20px 28px;flex-wrap:wrap;margin-top:26px}
+.eud-strip.card>div{flex:1 1 320px}.eud-strip h2{margin:0 0 6px;font-size:20px}.eud-strip p{margin:0;color:var(--mute);max-width:60ch}
+.settings .setrow{border-top:1px solid var(--line)}.settings .setrow:first-child{border-top:0}
+.setrow>summary{list-style:none;cursor:pointer;border-top:0;padding:16px 0}.setrow>summary::-webkit-details-marker{display:none}
+.setrow>summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:6px}
+.setrow[open]>summary .setbtn{visibility:hidden}.setbody{padding:4px 0 24px;max-width:760px}
+.setgo{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:20px}
+.aswlist{list-style:none;margin:14px 0 0;padding:0}.aswlist li{display:flex;justify-content:space-between;gap:4px 20px;flex-wrap:wrap;
+ border-top:1px solid var(--line);padding:10px 0}.aswlist input{margin-right:10px;width:18px;height:18px;vertical-align:-3px}
+.fld input[type=color]{width:64px;height:42px;padding:3px;margin:0}.cz-colwrap{display:flex;align-items:center;gap:12px;margin-top:5px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- last word: where an older rule above would win on weight ---------------------- */
+[hidden]{display:none!important}
+main .subnav a{text-decoration:none;color:var(--mute)}main .subnav a:hover{color:var(--fg)}main .subnav a.on{color:var(--acc)}
+.settings .setrow{margin:0}.settings .setrow>summary{color:var(--fg);font-family:var(--font-sans)}
+.settings .setrow>summary:before{content:none}.settings>.lrow{padding:16px 0}
+.js #wizard.wiz{display:grid;grid-template-columns:230px minmax(0,1fr);gap:30px;align-items:start}
+.wizsteps{padding-top:14px}.ch span b{color:var(--fg)}
+#wizard .wiznav{border-top:1px solid var(--line);padding-top:20px}
+#wizard .wz-step>label.depdry{grid-column:1/-1}
+#wizard .wz-plan{border:0;padding:0;background:none}
+button[disabled]{opacity:.5;cursor:default}
+.addform{max-width:620px;display:grid;gap:14px}
+.vv-wrap{max-width:1180px}
+#syncpage .cred-pkg-why{background:none;border:0;padding:0;margin:0 0 10px;color:var(--mute);font-size:16px}
+#syncpage .sync-err{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);padding:14px 16px}
+.card .rel-stale,.card .banner{margin:0 0 14px}#upwrap{margin-top:14px}
+@media(max-width:760px){.js #wizard.wiz{grid-template-columns:minmax(0,1fr);gap:14px}.wizsteps{padding-top:0}}
+.depcard input:not([type=checkbox]):not([type=radio]),.depcard select,.depcard textarea,.addform input,.addform select{background:var(--card)}
+.wz-profx{color:var(--mute);font-size:15px}
+main .tquick a.qa{color:var(--acc);background:var(--card);border-color:var(--rule2)}main .tquick a.qa:hover{background:var(--hover)}
+@media(max-width:760px){main button:not(.qi):not(.lnk):not(.ch),main .navjump select,main .wzd-del{min-height:40px;min-width:40px}}
 """
 
 FIRSTRUN_JS = r"""
@@ -9365,20 +9858,20 @@ FIRSTRUN_JS = r"""
           if(lg.indexOf('letsencrypt')>=0&&(lg.lastIndexOf('certbot')>lg.length-4000||lg.indexOf('Certbot failed')>=0)){
             say('err','Failed at the certificate stage. Two usual causes: the DNS name does not '
               +'point at this server, or the provider\u2019s own firewall blocks port 80. Fix the '
-              +'cause and press Install again - completed stages are skipped.');
+              +'cause and press Build server again. Finished stages are skipped.');
           }else{
-            say('err','Failed - the log above says why. Fix the cause and press Install again; '
-              +'completed stages are skipped.');
+            say('err','It failed. The log below says why. Fix the cause and press Build server again; '
+              +'finished stages are skipped.');
           }
           return;}
-        if(enrolLocal){say('ok','Enrolled. Loading the estate…');
+        if(enrolLocal){say('ok','Added. Loading your server…');
           setTimeout(function(){location.href='/';},1800);return;}
         if(phase==='dry'){
-          say('ok','Dry run clean. Read the log, then Install TAK Server.');
+          say('ok','The preview found no problems. Nothing has been changed yet. Press Build server when you are ready.');
           if(dry)dry.disabled=false;
         } else {
-          if(showFirstCreds(j)){say('ok','Built - and your first devices are below.');}
-          else{say('ok','Built. Loading the estate…');
+          if(showFirstCreds(j)){say('ok','Built. Your first handsets are below.');}
+          else{say('ok','Built. Loading your server…');
             setTimeout(function(){location.href='/';},2500);}}
       }).catch(function(){
         // NEVER freeze silently: after ~20s of failed polls, say so - and keep trying,
@@ -9418,16 +9911,18 @@ FIRSTRUN_JS = r"""
     phase=asDry?'dry':'live';
     var need=enrolLocal?[]:['fr-fqdn','fr-email','fr-org','fr-orgunit','fr-country','fr-state','fr-city'];
     for(var i=0;i<need.length;i++){var el=$(need[i]);
-      if(!el.value.trim()){el.focus();say('err','Fill in the highlighted field.');return;}}
-    if(!enrolLocal&&!pkg){say('err','Upload or pick a TAK Server release first.');return;}
+      if(!el.value.trim()){el.focus();say('err','Fill in '+(el.labels&&el.labels[0]?el.labels[0].firstChild.textContent:'the highlighted field')+'.');return;}}
+    if(!enrolLocal&&!pkg){say('err','Choose the TAK Server file first.');return;}
     go.disabled=true; if(dry)dry.disabled=true;
     say('','Preparing this box…');
     var host=(location.hostname||'this-box');
     var ename=host.toLowerCase().replace(/[^a-z0-9-]/g,'-').slice(0,24)||'first-server';
     var name=ename.slice(0,20)+'-boot';
     J('/api/setup/self-target',{name:name}).then(function(x){
-      if(x.code!==200){go.disabled=false;say('err',x.j.error||'could not prepare this box');return;}
+      if(x.code!==200){go.disabled=false;if(dry)dry.disabled=false;say('err',x.j.error||'could not prepare this box');return;}
       var fq=($('fr-fqdn')?$('fr-fqdn').value.trim():'');
+      // the machine's own name, as the full set-up uses, not the address in the browser
+      ename=x.j.known||(x.j.host||ename).toLowerCase().replace(/[^a-z0-9-]/g,'-').slice(0,24);
       var body={name:name,dest:'root@127.0.0.1',estate_name:ename,
         label:x.j.host||host,profile:'cloud',confirm:true,creds:[]};
       var fc=collectCreds();
@@ -9477,7 +9972,13 @@ FIRSTRUN_JS = r"""
     }).filter(function(c){return c.user&&c.group;});
   }
   function passVis(){ if($('fr-passwrap'))$('fr-passwrap').hidden=!collectCreds().length; }
-  if(addBtn){addBtn.onclick=credRow;}
+  if(addBtn){addBtn.onclick=function(){credRow();
+    var u=credBox.querySelectorAll('.wzc-user');if(u.length)u[u.length-1].focus();};}
+  var own=$('fr-setown');
+  if(own)own.onclick=function(){var w=$('fr-capwrap');w.hidden=!w.hidden;
+    own.setAttribute('aria-expanded',w.hidden?'false':'true');
+    own.textContent=w.hidden?'Set my own':'Use the one you make';
+    if(w.hidden)$('fr-capass').value='';else $('fr-capass').focus();};
   function showFirstCreds(j){
     if(!j.creds||!j.creds.length) return false;
     var out='<div class=fr-credout><b>Your first devices are ready.</b> Scan each QR '
@@ -9489,7 +9990,7 @@ FIRSTRUN_JS = r"""
       if(c.itak)out+='<div class=meta>iTAK: <code>'+c.itak+'</code></div>';
       out+='</div>';});
     out+='<div class=fr-acts style="margin-top:10px"><a class="a-go confirm" href="/">'
-      +'Go to the estate</a></div></div>';
+      +'Go to your server</a></div></div>';
     log.insertAdjacentHTML('beforebegin',out);
     return true;
   }
@@ -9736,6 +10237,7 @@ ACTION_JS = """
    swapped-in content. Everything else about them is unchanged. */
 function revealAction(id){
   var f=document.getElementById(id); if(!f)return null;
+  if(window.showPanelFor)window.showPanelFor(f);
   var d=f.closest('details');
   while(d){d.open=true;d=d.parentElement&&d.parentElement.closest('details');}
   f.scrollIntoView({block:'center'});
@@ -9974,10 +10476,12 @@ if(location.hash.indexOf('#act-')===0)setTimeout(function(){revealAction(locatio
       var open=[];main.querySelectorAll('details').forEach(function(d,i){if(d.open)open.push(i);});
       main.innerHTML=fresh.innerHTML;
       main.querySelectorAll('details').forEach(function(d,i){if(open.indexOf(i)>=0)d.open=true;});
-      ['header .checked','header .verdict','.vband'].forEach(function(sel){
+      ['header','footer .checked'].forEach(function(sel){
         var cur=document.querySelector(sel),nf=doc.querySelector(sel);
-        if(cur&&nf)cur.replaceWith(document.importNode(nf,true));
+        if(cur&&nf&&!cur.contains(document.activeElement))cur.replaceWith(document.importNode(nf,true));
       });
+      if(window.themeButton)window.themeButton();
+      if(window.localTimes)window.localTimes();
       bindPage(main);
     }).catch(function(){});
   },60000);
@@ -10392,9 +10896,9 @@ def favicon_svg(inst=None):
     """The tab icon in the instance palette, on the instance's band colour."""
     inst = inst or load_instance()
     e = html.escape
-    warm = inst.get("accent_warm", "#A35C17")
+    warm = inst["accent_warm"]
     geo = (f'<polygon points="10,86 38,42 54,62 68,46 90,86" fill="{e(inst["ink"])}"/>'
-           f'<g fill="{e(warm)}"><polygon points="38,42 33,12 43,13"/>'
+           f'<g class=mk-r fill="{e(warm)}"><polygon points="38,42 33,12 43,13"/>'
            '<polygon points="38,42 14,20 21,14"/>'
            '<polygon points="38,42 60,13 53,10"/></g>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
@@ -10404,7 +10908,6 @@ def favicon_svg(inst=None):
 VANTAGE_MARK = ('<svg class=mark viewBox="0 0 100 100" role=img aria-label="Vantage">'
                 + VANTAGE_GEOMETRY + '</svg>')
 
-WORDMARK = '<svg class=mark viewBox="25 25 250 150" role=img aria-label="MilUX"><polygon points="114.98 92.32 100.24 92.37 90.53 85.05 80.58 92.38 66.02 92.32 83.05 79.5 74.01 72.72 40.56 47.69 35.92 44.32 35.92 92.36 27.04 92.35 27.04 26.58 33.03 30.98 68.13 57.26 90.45 73.98 126.44 47.06 153.76 26.6 153.76 92.35 144.88 92.36 144.88 44.31 118.91 63.74 97.82 79.52 114.98 92.32" fill="#B5B171"/><polygon points="144.88 110.87 153.76 110.83 153.75 172.75 27.05 172.75 27.04 110.84 35.68 110.84 35.69 163.88 144.87 163.87 144.88 110.87" fill="#F7F6EB"/><polygon points="273.52 172.63 258.88 172.77 224.29 147.1 189.83 172.74 175.12 172.64 216.86 141.61 175.05 110.52 189.68 110.37 224.32 136.1 259.04 110.32 273.57 110.52 231.76 141.62 273.52 172.63" fill="#F7F6EB"/><polygon points="273.24 83.72 273.28 92.36 205.61 92.35 205.6 26.36 214.24 26.36 214.25 83.71 273.24 83.72" fill="#B5B171"/><rect x="174.88" y="26.36" width="8.88" height="66" fill="#B5B171"/></svg>'
 
 
 def estate_summary(state, ev, stale, age):
@@ -10417,7 +10920,7 @@ def estate_summary(state, ev, stale, age):
     if stale:
         n_await = sum(1 for t in tgts if tile_awaiting(t))
         return (f"Last checked {human_age(age)}. Data may be wrong."
-                + (f" {n_await} awaiting first build." if n_await else ""))
+                + (f" {n_await} not built yet." if n_await else ""))
     off, awaiting, holding, failed, unreachable, warn = [], [], [], [], [], []
     for t in tgts:
         lab = t.get("label", t.get("name", "?"))
@@ -10442,17 +10945,17 @@ def estate_summary(state, ev, stale, age):
     if unreachable:
         parts.append(f"{len(unreachable)} cannot be reached: {', '.join(unreachable)}.")
     if warn:
-        parts.append(f"{len(warn)} need a look: {', '.join(warn)}.")
+        parts.append(f"{len(warn)} need{'s' if len(warn) == 1 else ''} a look: {', '.join(warn)}.")
     if not parts:
-        live = n - len(off) - len(awaiting)
+        live = n - len(off) - len(awaiting) - len(holding)
         if live:
-            parts.append(f"All {live} server{'s' if live != 1 else ''} healthy.")
-        elif not awaiting:
+            parts.append(f"All {live} servers healthy." if live != 1 else "1 server healthy.")
+        elif not awaiting and not holding:
             return f"Every box is turned off ({n})."
     if holding:
         parts.append(f"{len(holding)} holding (failed one poll, checking again): {', '.join(holding)}.")
     if awaiting:
-        parts.append(f"{len(awaiting)} awaiting first build.")
+        parts.append(f"{len(awaiting)} not built yet.")
     if off:
         parts.append(f"{len(off)} turned off.")
     return " ".join(parts)
@@ -10501,9 +11004,10 @@ def action_applies(aid, t):
 # light, dark - all the CSS already understands. This script applies the saved choice before
 # first paint (no flash) and cycles it; the button lives in the header on every page.
 THEME_HEAD = (
-    "<script>(function(){try{var t=localStorage.getItem('vtheme');"
+    "<script>(function(){document.documentElement.classList.add('js');"
+    "try{var t=localStorage.getItem('vtheme');"
     "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}"
-    "function glyph(t){return t==='light'?'\\u2600':t==='dark'?'\\u263e':'\\u25d0';}"
+    "function glyph(t){return t==='light'?'Light':t==='dark'?'Dark':'Auto';}"
     "window.cycleTheme=function(){var r=document.documentElement,"
     "cur=r.getAttribute('data-theme')||'system',"
     "next=cur==='system'?'light':cur==='light'?'dark':'system';"
@@ -10511,21 +11015,36 @@ THEME_HEAD = (
     "else{r.setAttribute('data-theme',next);try{localStorage.setItem('vtheme',next);}catch(e){}}"
     "var b=document.getElementById('themebtn');if(b){b.textContent=glyph(next);"
     "b.title='Theme: '+next+' (click to change)';}};"
-    "document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themebtn');"
+    "window.themeButton=function(){var b=document.getElementById('themebtn');"
     "if(b){var t=r0();b.textContent=glyph(t);b.title='Theme: '+t+' (click to change)';}"
-    "function r0(){try{return localStorage.getItem('vtheme')||'system';}catch(e){return 'system';}}});"
+    "function r0(){try{return localStorage.getItem('vtheme')||'system';}catch(e){return 'system';}}};"
+    "document.addEventListener('DOMContentLoaded',window.themeButton);"
     "})();</script>")
+
+
+def _ink_on(colour):
+    """White or near-black, whichever reads on this ground."""
+    lin = []
+    for k in (1, 3, 5):
+        v = int(colour[k:k + 2], 16) / 255
+        lin.append(v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4)
+    return "#13232b" if 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] > 0.2 else "#ffffff"
+
+
+def _own_colours(inst):
+    """Has the operator given the mark colours of their own?"""
+    return any(inst[k].lower() != INSTANCE_DEFAULTS[k].lower() for k in ("band", "accent_warm"))
 
 
 def brand_mark(inst=None, on="dark"):
     """The product mark, surface-aware like the family's asset pairs: light body on the
-    dark header band, deep-green body on paper (welcome, sign-in). The rays stay warm
-    on both - one gesture, both grounds."""
+    dark ground, dark body on paper. The header recolours both parts to suit its sky, by
+    their class names, unless the operator has chosen colours of their own."""
     inst = inst or load_instance()
     e = html.escape
     warm = inst.get("accent_warm", "#A35C17")
     body = inst["ink"] if on == "dark" else inst["band"]
-    geo = (f'<polygon points="8,88 38,40 54,62 68,44 92,88" fill="{e(body)}"/>'
+    geo = (f'<polygon points="8,88 38,40 54,62 68,44 92,88" class=mk-b fill="{e(body)}"/>'
            f'<g fill="{e(warm)}"><polygon points="38,40 34,12 42,13"/>'
            '<polygon points="38,40 16,20 22,15"/>'
            '<polygon points="38,40 58,14 52,11"/></g>')
@@ -10537,13 +11056,16 @@ def page_head(title, inst=None):
     inst = inst or load_instance()
     e = html.escape
     accent = ""
-    # only emit an override when the instance actually diverges from the built-in gold,
+    # only emit an override when the instance actually differs from the built-in colour,
     # so a stock Vantage console ships the exact CSS it always did. The token is redefined
     # per theme, so an override must win in all three states.
     if inst["accent"].lower() != INSTANCE_DEFAULTS["accent"].lower() \
        or inst["accent_2"].lower() != INSTANCE_DEFAULTS["accent_2"].lower():
         a, a2 = e(inst["accent"]), e(inst["accent_2"])
-        decl = f"--gold:{a};--gold-light:{a2};--acc:{a};--focus:{a}"
+        # a button in the operator's own colour still has to be readable, so its lettering is
+        # white or near-black, whichever that colour carries
+        decl = (f"--gold:{a};--gold-light:{_ink_on(inst['accent'])};--acc:{a};--focus:{a};"
+                f"--act:{a};--act2:{a};--tint:{a2}")
         accent = (f":root{{{decl}}}"
                   f"@media(prefers-color-scheme:dark){{:root:not([data-theme=\"light\"]){{{decl}}}}}"
                   f":root[data-theme=\"dark\"]{{{decl}}}")
@@ -10570,92 +11092,236 @@ def console_is_admin(inst=None):
     return inst.get("console_mode", "admin") == "admin"
 
 
+# ---------------------------------------------------------------------------
+# The frame every page shares: the sky, one sentence, four tabs.
+# ---------------------------------------------------------------------------
+
+# The words an operator reads for each of the collector's tokens. The tokens stay in the data.
+VERDICT_WORDS = {"OK": "Working", "WARN": "Needs a look", "FAIL": "Not working",
+                 "UNREACHABLE": "Cannot be reached", "OFFLINE": "Turned off",
+                 "UNKNOWN": "Not checked yet", "BUILD": "Not built yet"}
+
+
+def box_token(t):
+    """One token per box, the same on every page: BUILD for a box nobody has built yet, so
+    that nothing calls it a failure, and the collector's own result for everything else."""
+    return "BUILD" if tile_awaiting(t) else t.get("result", "UNKNOWN")
+
+
+def _counted(t):
+    """Does this box count towards the estate's status? Not while it waits to be built, and
+    not while it is meant to be off."""
+    return not tile_awaiting(t) and not (t.get("expected_offline")
+                                         and t.get("result") == "OFFLINE")
+
+
+def estate_verdict(state):
+    """The estate's result with the boxes still waiting to be built left out. Every page asks
+    this, where each once read the collector's figure for itself: the Overview left unbuilt
+    boxes out and the other pages did not, so one spare box made them all say FAIL."""
+    tgts = (state or {}).get("targets", [])
+    raw = (state or {}).get("estate_result", "UNKNOWN")
+    if not any(tile_awaiting(t) for t in tgts):
+        return raw
+    rest = [t.get("result", "UNKNOWN") for t in tgts if _counted(t)]
+    if any(r in ("FAIL", "UNREACHABLE") for r in rest):
+        return "FAIL"
+    if "WARN" in rest:
+        return "WARN"
+    return "OK" if rest else "BUILD"
+
+
+def headline(state):
+    """(sky, sentence): the one thing to know, in words, and the colour that goes with it."""
+    tgts = (state or {}).get("targets", [])
+    if not tgts:
+        return "none", "No server yet" if console_is_admin() else "Nothing checked yet"
+    age = age_seconds(state.get("generated_at", ""))
+    if age is None:
+        return "none", "Not checked yet"
+    if age > STALE_AFTER:
+        return "none", "Not checked for a while. Last checked " + human_age(age)
+
+    def name(t):
+        return str(t.get("label") or t.get("name") or "A server")
+
+    live = [t for t in tgts if _counted(t)]
+    bad = [t for t in live if t.get("result") in ("FAIL", "UNREACHABLE")]
+    held = [t for t in live if t.get("result") == "WARN" and t.get("unconfirmed")]
+    warn = [t for t in live if t.get("result") == "WARN" and not t.get("unconfirmed")]
+    if len(bad) == 1:
+        return "bad", name(bad[0]) + (" cannot be reached"
+                                      if bad[0].get("result") == "UNREACHABLE"
+                                      else " is not working")
+    if bad:
+        return "bad", f"{len(bad)} servers are not working"
+    if len(warn) == 1:
+        return "warn", name(warn[0]) + " needs a look"
+    if warn:
+        return "warn", f"{len(warn)} servers need a look"
+    if held:
+        return "warn", (name(held[0]) + " missed a check, trying again" if len(held) == 1
+                        else f"{len(held)} servers missed a check, trying again")
+    if not live:
+        todo = [t for t in tgts if tile_awaiting(t)]
+        if len(todo) == 1:
+            return "none", name(todo[0]) + " is ready to build"
+        if todo:
+            return "none", f"{len(todo)} servers are ready to build"
+        return "none", "Every server is turned off"
+    if any(t.get("result") == "UNKNOWN" for t in live):
+        return "none", "Waiting for the first check"
+    return "ok", "Everything is working"
+
+
+# Which of the four tabs a page belongs to.
+NAV_HOME = {"estate": "Overview", "operations": "Servers", "servers": "Servers",
+            "federation": "Servers", "deploy": "Servers", "store": "Knowledge",
+            "vault": "Knowledge", "sync": "Knowledge", "customization": "Settings",
+            "settings": "Settings", "agent": "Settings", "chat": "Settings"}
+
+
 def nav_html(state, active, inst=None):
-    """Two fixed items, whatever the fleet size - a tab per server dies at server
-    seven. The tile grid is the server index; server pages carry a jump select.
-    The deployed edition (a single box's own console) carries only the surfaces that
-    make sense for one box: Overview, Operations, Sync, Store, Vault. No fleet
-    federation, no deploy-a-new-box, no estate agent.
-
-    Sync belongs on a box, and its absence was reported as a missing tab more than once.
-    A box that syncs with an estate is exactly the thing that needs somewhere to show
-    whether it has: what it is paired with, and when anything last moved. The page
-    already rendered for a client console; only the way in was missing."""
-    e = html.escape
-    inst = inst or load_instance()
-    agent_name = inst["agent_name"]
-    if not console_is_admin(inst):
-        items = [("/", "Overview", active == "estate", "Overview"),
-                 ("/operations", "Operations", active == "operations", "Operations"),
-                 ("/sync", "Sharing", active == "sync", "Sharing"),
-                 ("/store", "File store", active == "store", "File store"),
-                 ("/vault", "Knowledge Vault", active == "vault", "Knowledge Vault")]
-        links = "".join(
-            f"<a href='{e(h)}'{' class=on aria-current=page' if on else ''}>{lbl}</a>"
-            for h, lbl, on, _p in items)
-        return f"<nav class=topnav aria-label='Console sections'>{links}</nav>"
-    pend = sum(1 for p in load_proposals() if p.get("status") == "pending")
-    items = [("/", "Overview", active == "estate", "Overview"),
-             ("/federation", "Federation", active == "federation", "Federation"),
-             ("/operations", "Operations", active == "operations", "Operations"),
-             ("/store", "File store", active == "store", "File store"),
-             ("/vault", "Knowledge Vault", active == "vault", "Knowledge Vault")]
-    items.append(("/sync", "Sharing", active == "sync", "Sharing"))
-    if inst.get("console_mode", "admin") != "client":
-        items.append(("/deploy", "Deploy", active == "deploy", "Deploy"))
-    if inst["agent_enabled"]:
-        # one tab for the agent: chat is the front door, its pending proposals ride on
-        # the same tab as a badge and are surfaced on the page itself (Agent + Sam merged)
-        albl = ("AI Connections<span class=navbadge>" + str(pend) + "</span>"
-                if pend else "AI Connections")
-        items.append(("/agent", albl, active in ("chat", "agent"), "AI Connections"))
-    # Customize is not a section - it is settings, reached from the gear, top right
+    """Four tabs, whatever the fleet size and on both kinds of console. What a console may not
+    do is missing from the pages behind a tab, never from the row of tabs, so the same word is
+    in the same place on every Vantage an operator signs in to."""
+    here = "Servers" if str(active).startswith("server:") else NAV_HOME.get(active, "")
     links = "".join(
-        f"<a href='{e(h)}'{' class=on aria-current=page' if on else ''}>{lbl}</a>"
-        for h, lbl, on, _plain in items)
-    jump = ""
-    if isinstance(active, str) and active.startswith("server:"):
-        cur = active.split(":", 1)[1]
-        opts = "".join(
-            f"<option value='/server/{e(t.get('name', ''))}'"
-            f"{' selected' if t.get('name') == cur else ''}>"
-            f"{e(t.get('label', t.get('name', '?')))}</option>"
-            for t in (state or {}).get("targets", []))
-        jump = ("<label class=navjump><span class=sr-only>Switch box</span>"
-                f"<select onchange='location.href=this.value'>{opts}</select></label>")
-    return f"<nav class=topnav aria-label='Console sections'>{links}{jump}</nav>"
+        f"<a href='{href}'{' class=on aria-current=page' if lbl == here else ''}>{lbl}</a>"
+        for href, lbl in (("/", "Overview"), ("/servers", "Servers"), ("/store", "Knowledge"),
+                          ("/settings", "Settings")))
+    return f"<nav class=topnav aria-label='Console sections'>{links}</nav>"
 
 
-# the verdict words an operator reads on the badge; the collector's own tokens stay in the data
-VERDICT_WORDS = {"OFFLINE": "TURNED OFF", "UNREACHABLE": "CANNOT BE REACHED", "UNKNOWN": "NOT CHECKED HERE"}
+def server_jump(state, name):
+    """The switch between boxes on a server's page. Nothing to switch to with one box."""
+    e = html.escape
+    tgts = (state or {}).get("targets", [])
+    if len(tgts) < 2:
+        return ""
+    opts = "".join(
+        f"<option value='/server/{e(t.get('name', ''))}'"
+        f"{' selected' if t.get('name') == name else ''}>"
+        f"{e(t.get('label', t.get('name', '?')))}</option>" for t in tgts)
+    return ("<label class=navjump><span class=sr-only>Switch box</span>"
+            f"<select onchange='location.href=this.value'>{opts}</select></label>")
 
 
-def header_html(state, ev, age, active, crumb="Overview", word=None):
+def subnav(active):
+    """The three parts of Knowledge, and the way back from a page that sits behind a tab."""
+    if active in ("store", "vault", "sync"):
+        items = (("/store", "Files", "store"), ("/vault", "Notes", "vault"),
+                 ("/sync", "Sharing", "sync"))
+        return ("<nav class=subnav aria-label='Knowledge'>" + "".join(
+            f"<a href='{h}'{' class=on aria-current=page' if k == active else ''}>{lbl}</a>"
+            for h, lbl, k in items) + "</nav>")
+    back = {"agent": ("/settings", "Settings"),
+            "chat": ("/agent", "AI assistants"), "federation": ("/servers", "Servers"),
+            "deploy": ("/servers", "Servers")}.get(active)
+    return (f"<p class=backlink><a class=lnk href='{back[0]}'>&lsaquo; {back[1]}</a></p>"
+            if back else "")
+
+
+SKYLINE = (
+    "<svg class=sky viewBox='0 0 1280 200' preserveAspectRatio='xMidYMax slice' aria-hidden=true>"
+    "<defs><linearGradient id=skyg x1=0 y1=0 x2=0 y2=1><stop class=g0 offset=0 />"
+    "<stop class=g1 offset=.55 /><stop class=g2 offset=1 /></linearGradient></defs>"
+    "<rect width=1280 height=200 fill='url(#skyg)' />"
+    "<path class=p1 d='"
+    "M0,200L0,54.8 21,54.5 43,55.6 71,55.2 93,56 107,57.6 162,60.4 183,60.4 194,59.3 215,58.7"
+    " 230,59.7 240,61.4 244,60.9 247,59.6 251,58.7 255,58.5 262,59.8 271,62.7 279,66.1 297,71"
+    ".4 304,73.2 315,74.7 322,74.9 329,73.7 342,72.7 363,73.7 374,73.2 408,76.7 422,78.9 429,"
+    "79.2 436,78.4 450,75.3 465,73.3 474,70.3 475,69.5 484,66 498,63 516,60.2 557,57.4 573,57"
+    ".2 580,57.9 586,57.7 620,52.8 632,50 643,49.3 655,46.8 671,44.3 694,42.3 712,42.1 725,43"
+    ".1 739,47.1 760,54.9 780,59.5 790,62.4 814,67.1 831,71.7 844,73.2 872,77.8 881,78.7 890,"
+    "78.7 904,76.5 954,71.5 968,70.9 992,71.4 1040,64.8 1045,64.8 1065,67.1 1102,75.6 1132,80"
+    " 1163,78.4 1202,77.3 1246,73.6 1280,72.8 1280,200Z"
+    "' />"
+    "<path class=p2 d='"
+    "M0,200L0,74.5 11,73.9 41,67.9 69,65.6 82,66.2 93,65 119,64.8 130,66.2 134,65.7 142,63.5 "
+    "160,63 176,64.6 201,64.1 207,63.7 226,59.9 251,57.5 258,58.5 276,64.3 281,64.9 304,59.4 "
+    "313,57.9 329,57.5 352,56 365,55.9 379,53.3 390,52.7 397,51.7 401,50.6 409,46.5 420,43.4 "
+    "427,40.4 431,39.6 438,40.4 443,42.1 456,44.9 466,48.7 482,52.9 491,54.5 506,55.4 518,53."
+    "6 531,50.6 548,45.8 561,43.4 595,35.8 620,27.7 630,23.3 637,22.1 652,23.6 664,27.1 678,2"
+    "9.9 687,29.8 701,27.9 709,28.3 725,31.1 749,37.8 774,43.8 799,47.6 876,55.1 881,55.1 890"
+    ",54 901,54.1 936,57.5 967,57.9 1001,59.9 1033,63.8 1041,65.3 1056,66.7 1091,72.8 1122,75"
+    ".1 1139,78.5 1152,80 1163,82.2 1179,86.8 1196,92.5 1218,98 1227,101.2 1235,105 1246,109."
+    "3 1250,109.7 1280,107.6 1280,200Z"
+    "' />"
+    "<path class=p3 d='"
+    "M0,200L0,82.8 7,83.1 20,84.7 45,89.5 71,92.4 77,93.8 84,96.5 85,97.4 96,101.2 110,104.1 "
+    "114,104 134,100.3 141,98.5 150,95.6 166,88 167,87.1 174,84.7 207,78.7 224,74 247,70.4 26"
+    "2,69 271,67.5 278,66.1 299,59.8 304,58.8 324,57.8 335,58.6 342,59.8 358,63.8 370,67.9 38"
+    "3,71.2 393,74.4 408,77.6 411,77.6 417,75.6 420,73.8 425,72.3 433,71.2 445,67.9 470,62.9 "
+    "490,57.8 500,53.8 506,52 514,48.3 523,45.3 532,42.8 545,40.7 555,37.6 579,36.8 591,38.6 "
+    "600,37.5 607,37.8 632,37.1 641,37.9 652,39.9 668,44 700,54.3 733,66.6 749,72 758,74.6 77"
+    "4,77.8 780,78.5 805,77.6 863,78.2 871,78.7 895,81.7 924,83.7 974,80.9 992,75.8 993,75.1 "
+    "1002,72.3 1009,70.8 1022,69.6 1041,65.9 1049,66 1063,67.5 1077,66.6 1088,66.6 1104,68 11"
+    "63,80.1 1179,84.4 1186,86.6 1203,93.3 1218,97.1 1243,105.6 1252,109.2 1276,120.4 1280,12"
+    "1.4 1280,200Z"
+    "' />"
+    "<path class=p4 d='"
+    "M0,200L0,118.4 28,115.5 52,114.7 59,113.9 77,108.7 91,103.5 96,100.6 101,98.6 126,93.3 1"
+    "39,91.2 158,86.8 173,84.4 189,79.9 190,79.2 208,73.4 226,71 239,66.7 247,63.3 263,59.6 2"
+    "79,57.8 367,53.3 374,53.9 388,56.2 424,56.2 466,50.9 490,49.1 506,46.4 525,41.3 539,39.4"
+    " 547,39.2 563,40.5 587,47.8 600,49 646,56.4 694,61.1 732,63.7 771,70.4 798,72.9 814,75.5"
+    " 837,82.3 846,86.2 847,87.1 863,94.6 881,101.6 928,115 940,119.1 952,124.2 956,125 967,1"
+    "24.8 986,123.1 1024,121.1 1040,119.3 1050,117.4 1082,116.5 1107,119.4 1120,119.9 1136,12"
+    "1.7 1168,122.6 1177,123.4 1195,126.7 1211,130.5 1230,133 1280,133.9 1280,200Z"
+    "' />"
+    "<path class=p5 d='"
+    "M0,200L0,124.9 27,121.4 61,114.6 89,108 112,101.3 119,98.7 125,97.7 130,96.1 144,93.6 15"
+    "0,93.1 158,91 164,90.6 173,88.1 178,87.5 187,84.6 192,83.8 201,80.6 207,79.6 217,76.7 22"
+    "3,75.8 233,73 242,72.3 251,69.8 262,69.1 272,66.8 283,66.7 292,65.2 306,65.7 315,64.8 32"
+    "9,66.1 335,66.4 344,65.9 351,66.7 360,69.7 370,75.4 376,77.4 385,82.4 386,83.5 393,87.6 "
+    "409,94.2 425,98.5 433,99.3 459,103.6 465,104 474,103.5 486,100.5 497,95.7 498,94.7 516,8"
+    "5.3 532,79.8 545,76.4 571,68.3 609,63.1 620,62.8 637,61.1 666,60.1 689,62 700,63.7 725,7"
+    "0.2 741,75.6 749,78.9 757,81.5 767,86.2 773,88.4 782,92.7 783,93.7 789,96.6 790,97.6 806"
+    ",106.5 824,114.2 838,117.6 846,118.8 862,122.3 872,125.2 895,130.5 903,131.7 961,143.8 9"
+    "83,146 1009,145.4 1041,149.3 1090,151.7 1182,158.6 1202,159.4 1250,159.6 1280,160.9 1280"
+    ",200Z"
+    "' />"
+    "<path class=p6 d='"
+    "M0,200L0,171.6 43,171.5 77,173.5 103,173.9 160,170.9 192,170.7 237,171.3 262,170.8 274,1"
+    "69.7 297,169.6 308,168.5 338,169.7 349,169.2 385,169.8 399,169.2 409,167.8 427,166.9 454"
+    ",166.2 490,166.1 506,164.8 514,163.3 529,161.6 543,161 552,162.2 570,162 604,163.1 612,1"
+    "64.6 644,166.9 653,168.6 678,169.2 687,170.4 705,170.4 714,171.5 732,171.6 742,172.9 755"
+    ",173.6 764,175.3 796,178.9 806,181 814,181.6 822,183 856,185.9 874,186.7 984,188.5 1059,"
+    "186.5 1113,186.3 1138,187.5 1203,193.3 1280,198 1280,200Z"
+    "' />"
+    "</svg>")
+
+
+def header_html(state, ev, age, active, crumb="Overview", word=None, say=None, sky=None):
+    """The header. `say` and `sky` let one server's page speak for that server; everywhere
+    else the sentence is the estate's. `crumb` and `word` are accepted for older callers."""
     e = html.escape
     inst = load_instance()
-    return ("<header><div class=head>" + brand_mark(inst)
-            + f"<span class=brand>{e(inst['product_name'])}</span>"
-            + f"<h1 class=eyebrow-h>{crumb}</h1>"
-            f"<span class='verdict v-{e(ev)}'><span class=dot></span>{e(word or VERDICT_WORDS.get(ev, ev))}</span>"
+    if say is None or sky is None:
+        sky, say = headline(state)
+    own = " own" if _own_colours(inst) else ""
+    return (f"<header class='sky-{e(sky)}{own}'>{SKYLINE}<div class=hin><div class=head>"
+            f"<a class=brand href='/'>{brand_mark(inst, on='light')}{e(inst['product_name'])}</a>"
             "<div class=spacer></div>"
-            f"<div class=checked><span title='{e(state.get('generated_at', ''))}'>"
-            f"Estate checked <b>{e(human_age(age))}</b></span></div>"
-            + ("<a id=gearbtn class=themebtn href='/customization' title='Customise this "
-               "console' aria-label='Customise'"
-               + (" aria-current=page" if active == "customization" else "")
-               + ">⚙</a>")   # Customize is the box's own settings (password, design, console role) - both modes
-            + ("<a id=helpbtn class=themebtn href='https://github.com/MilUX-Ltd/vantage/blob/main/USER-GUIDE.md' "
-               "title='The field guide' aria-label='Field guide'>?</a>")
+            "<a id=helpbtn class=themebtn href='https://github.com/MilUX-Ltd/vantage/blob/main/USER-GUIDE.md' "
+            "title='The user guide' aria-label='User guide'>?</a>"
             + ("<a id=outbtn class='themebtn outword' href='/logout' title='Sign out' "
                "aria-label='Sign out'><span class=outword-t>Sign out</span>"
-               "<svg viewBox='0 0 24 24' width=15 height=15 fill=none stroke=currentColor "
+               "<svg viewBox='0 0 24 24' width=16 height=16 fill=none stroke=currentColor "
                "stroke-width=2.2 stroke-linecap=round stroke-linejoin=round aria-hidden=true>"
                "<path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/>"
                "<path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>"
                "</a>" if auth_configured() else "")
             + "<button id=themebtn class=themebtn type=button onclick=cycleTheme() "
-            "aria-label='Toggle light or dark theme'>◐</button>"
-            "</div>" + nav_html(state, active, inst) + "</header>")
+            "aria-label='Change between light and dark'>Auto</button></div>"
+            f"<div class=say role=status><span>{e(say)}</span></div>"
+            + nav_html(state, active, inst) + "</div></header>")
+
+
+def page_top(title, lead="", action=""):
+    """A page's own heading: what it is, one line on what it is for, and its one main button."""
+    return (f"<div class=ptop><div><h1>{html.escape(title)}</h1>"
+            + (f"<p>{lead}</p>" if lead else "") + f"</div>{action}</div>")
 
 
 # The kiosk exit. When the console is shown full-screen by the kiosk (cage + a browser),
@@ -10674,8 +11340,8 @@ KIOSK_EXIT_JS = r"""
     b.id='kioskexit'; b.type='button'; b.textContent='Exit to terminal';
     b.title='Stop the kiosk and drop to a login terminal (or press Ctrl+Alt+X)';
     b.setAttribute('style','position:fixed;right:14px;bottom:14px;z-index:99999;padding:10px 16px;'
-      +'font:600 14px system-ui,sans-serif;background:#113308;color:#F7F6EB;'
-      +'border:1px solid #B5B171;border-radius:10px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)');
+      +'font:600 14px system-ui,sans-serif;background:#173642;color:#fff;'
+      +'border:1px solid #fff;border-radius:10px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)');
     function doExit(){
       b.disabled=true; b.textContent='Returning to terminal…';
       fetch('/api/kiosk/exit',{method:'POST'}).then(function(r){
@@ -10692,26 +11358,40 @@ KIOSK_EXIT_JS = r"""
 """
 
 
+# The console stores UTC. People read their own clock, so the browser rewrites each time.
+LOCAL_TIME_JS = r"""
+window.localTimes=function(){document.querySelectorAll('time.lt').forEach(function(t){
+  var d=new Date(t.getAttribute('datetime')); if(isNaN(d))return;
+  var day=function(x){return new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();},
+      ago=Math.round((day(new Date())-day(d))/864e5),
+      at=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+  t.textContent=(ago===0?'Today':ago===1?'Yesterday':d.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'}))+', '+at;
+  t.title=t.getAttribute('datetime');
+});};
+window.localTimes();
+"""
+
+
 def footer_html(state, acts):
     e = html.escape
     inst = load_instance()
     maker = (f" &middot; a {e(inst['maker'])} product" if inst["maker"] else "")
-    # the maker's mark, bottom-right of every screen; only when this is a MilUX console,
-    # so a white-labelled install never carries someone else's logo
-    logo = (f"<span class=foot-logo title='MilUX'>{WORDMARK}</span>"
-            if inst["maker"] == "MilUX" else "")
     out = ["<footer><div class=foot-t>"]
+    if state.get("targets"):
+        at = state.get("generated_at", "")
+        out.append(f"<span class=checked title='{e(at)}'>Servers last checked "
+                   f"<b>{e(human_age(age_seconds(at)))}</b>.</span> ")
     if state.get("blind_spot"):
         out.append(e(state["blind_spot"]) + "<br>")
     out.append(("Every action is confirmed and logged. " if acts else
                 "This console only watches: no actions are switched on. ")
                + f"Machine-readable at <code>/api/health.json</code>. &middot; "
                  f"{e(inst['product_name'])} {VERSION}{maker}")
-    out.append(f"</div>{logo}</footer></main>")
+    out.append("</div></footer></main>")
     if acts:
         out.append(f"<script>{ACTION_JS}</script>")
         out.append(f"<script>{UPGRADE_PICK_JS}</script>")
-    out.append(f"<script>{KIOSK_EXIT_JS}</script>")
+    out.append(f"<script>{LOCAL_TIME_JS}</script><script>{KIOSK_EXIT_JS}</script>")
     out.append("</body></html>")
     return "".join(out)
 
@@ -10887,7 +11567,7 @@ ACTION_GROUPS = [("tak", "TAK server"), ("federation", "Federation"),
                  ("software", "Software & updates"), ("box", "This box")]
 
 
-def actions_grouped_html(aids, targets=None, fixed=None, collapsible=False):
+def actions_grouped_html(aids, targets=None, fixed=None, collapsible=False, script=True):
     """The action grid, grouped by what each action manages. Ten flat cards blur;
     labelled groups also give the next actions (OS patching, reboot) a home before
     they exist. Registry order (safe -> dangerous) holds within a group. When
@@ -10916,7 +11596,7 @@ def actions_grouped_html(aids, targets=None, fixed=None, collapsible=False):
         for aid in here:
             out.append(action_form_html(aid, targets=targets, fixed=fixed))
         out.append("</details>" if collapsible else "</div>")
-    if collapsible:
+    if collapsible and script:
         out.append(f"<script>{ACTGROUP_JS}</script>")
     return "".join(out)
 
@@ -10952,6 +11632,22 @@ def _human_bytes(n):
         n /= 1024
 
 
+# What the folders hold, in words. The folders on disk keep their own names, because
+# scripts, sync and older consoles find them by those.
+FOLDER_NAMES = {
+    "tak-server": ("TAK Server files", "The .deb files a build installs."),
+    "software": ("Phone apps", "Apps for handsets to install."),
+    "map-packs": ("Map packs", "Maps that work without the internet."),
+    "mission-packs": ("Mission packs", "Routes, areas and notes for a task."),
+    "images": ("Server add-ons", "Images for installing add-ons without the internet."),
+    "updates": ("Vantage updates", "Downloaded releases of this console."),
+}
+
+
+def folder_name(folder):
+    return FOLDER_NAMES.get(folder, (folder.replace("-", " ").capitalize(), ""))[0]
+
+
 def render_eud():
     """The EUD downloads page: a read-only, phone-first shelf for the software, mission
     packs and map packs a device pulls at the edge. Deliberately NOT the console: no nav,
@@ -10959,34 +11655,29 @@ def render_eud():
     that can reach it is already inside the estate's network boundary."""
     e = html.escape
     inst = load_instance()
-    ac, ac2, ink, band = inst["accent"], inst["accent_2"], inst["ink"], inst["band"]
-    doc = [f"<title>{e(inst['product_name'])} downloads</title>",
+    ac, band = inst["accent"], inst["band"]
+    doc = ["<!doctype html><html lang=en><meta charset=utf-8>", f"<title>{e(inst['product_name'])} downloads</title>",
            "<meta name=viewport content='width=device-width,initial-scale=1'>",
            "<style>",
-           f"body{{margin:0;background:#0d2205;color:{e(ink)};font:400 16px/1.5 system-ui,sans-serif}}",
-           f".hd{{display:flex;gap:12px;align-items:center;padding:18px 16px;background:{e(band)}}}",
-           ".hd svg{height:34px;width:34px}",
-           ".hd b{font-size:19px;letter-spacing:.01em}",
-           f".hd small{{display:block;color:{e(ac)};font-size:12px}}",
-           f"h2{{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:{e(ac)};",
-           " margin:22px 16px 8px}",
-           ".f{display:flex;justify-content:space-between;align-items:center;gap:12px;",
-           f" margin:0 10px;padding:13px 10px;border-bottom:1px solid #2c4a1e;text-decoration:none;color:{e(ink)}}}",
-           ".f small{color:#9fb2ba;display:block;font-size:12px;margin-top:2px}",
-           f".f .dl{{flex:0 0 auto;background:{e(ac)};color:{e(band)};font-weight:700;font-size:13px;",
-           " padding:8px 14px;border-radius:6px}",
-           ".empty{color:#9fb2ba;margin:4px 16px;font-size:14px}",
-           f".cur{{display:inline-block;margin-left:8px;background:{e(ac)};color:{e(band)};",
-           " font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;",
-           " padding:2px 7px;border-radius:5px;vertical-align:middle}",
-           ".ft{color:#9fb2ba;font-size:12px;padding:26px 16px}",
+           "body{margin:0;background:#eef2f3;color:#13232b;font:400 17px/1.5 system-ui,sans-serif}",
+           f".hd{{display:flex;gap:12px;align-items:center;padding:18px 16px;background:{e(band)};color:{_ink_on(band)}}}",
+           ".hd svg{height:36px;width:36px}.hd b{font-size:20px}.hd small{display:block;font-size:15px}",
+           "h2{font-size:19px;margin:26px 16px 4px}",
+           ".f{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;",
+           " margin:8px 12px;padding:14px;border:1px solid #c9d4d8;border-radius:10px;text-decoration:none;color:inherit}",
+           ".f span:first-child{min-width:0;overflow-wrap:anywhere}.f small{color:#4b5c64;display:block;font-size:15px}",
+           f".f .dl{{flex:0 0 auto;background:{e(ac)};color:{_ink_on(ac)};font-weight:700;font-size:16px;",
+           " padding:11px 16px;border-radius:8px}",
+           ".empty,.ft{color:#4b5c64;margin:4px 16px;font-size:15px}.ft{padding:20px 0}",
+           ".cur{display:inline-block;margin-left:8px;background:#d6e6ea;color:#13232b;font-size:14px;font-weight:700;",
+           " padding:1px 8px;border-radius:5px}",
            "</style>",
            f"<div class=hd>{brand_mark(inst)}<div><b>{e(inst['product_name'])} downloads</b>",
-           "<small>software and packs for this estate's devices</small></div></div>"]
+           "<small>Apps, maps and mission packs for this device</small></div></div>"]
     cur = software_current_set()
     for folder in EUD_FOLDERS:
         root = store_resolve(folder, "store")
-        doc.append(f"<h2>{e(folder.replace('-', ' '))}</h2>")
+        doc.append(f"<h2>{e(folder_name(folder))}</h2>")
         rows = []
         if root and os.path.isdir(root):
             for dirpath, dirnames, filenames in os.walk(root):
@@ -11011,8 +11702,8 @@ def render_eud():
                         f"<span class=dl>Download</span></a>"))
         rows.sort(key=lambda r: not r[0])          # current build first
         doc.append("".join(h for _, h in rows) if rows else
-                   "<div class=empty>Nothing on this shelf yet.</div>")
-    doc.append("<div class=ft>Read-only. Files are managed in the console's Store. "
+                   "<div class=empty>Nothing here yet.</div>")
+    doc.append("<div class=ft>To change what is here, use Files in the console. "
                f"{e(inst['product_name'])} {VERSION}.</div>")
     return "".join(doc)
 
@@ -11032,19 +11723,15 @@ def render_action_switches(cfg):
         if aid in SWITCH_FOLLOWS:
             continue
         rows.append(
-            f"<li style='margin:6px 0'><label><input type=checkbox class=asw data-aid='{e(aid)}'"
+            f"<li><label><input type=checkbox class=asw data-aid='{e(aid)}'"
             f"{' checked' if aid in on else ''}> <b>{e(a['label'])}</b></label>"
-            f"<span class=hint style='display:block;margin-left:24px'>{e(a.get('tag', ''))}</span></li>")
+            f"<span class=hint>{e(a.get('tag', ''))}</span></li>")
     pw = ("<label class=fl>Operator password<input type=password id=asw-pw "
           "autocomplete=current-password><span class=hint>needed for each change</span></label>"
           if auth_configured() else "")
-    return ("<section aria-label='Actions' id=actions><div class=ah><h2 class=title>Actions</h2>"
-            "<span class=meta>What this console is allowed to do to your servers. An action that is "
-            "off is not offered anywhere, to you or to an agent.</span></div>"
-            f"<div class=depcard>{pw}<details style='grid-column:1/-1'><summary>{len(on)} of "
-            f"{len(ACTIONS)} actions are on. Show them all</summary>"
-            f"<ul style='list-style:none;padding:0'>{''.join(rows)}</ul></details>"
-            "<span id=asw-res class=lib-status role=status></span></div>"
+    return ("<p class=meta>An action that is off is not offered anywhere, to you or to an AI assistant.</p>"
+            f"<div class=aswpw>{pw}<span id=asw-res class=lib-status role=status></span></div>"
+            f"<ul class=aswlist>{''.join(rows)}</ul>"
             """<script>(function(){
 document.querySelectorAll('input.asw').forEach(function(b){b.addEventListener('change',function(){
   var r=document.getElementById('asw-res'),p=document.getElementById('asw-pw');
@@ -11053,186 +11740,173 @@ document.querySelectorAll('input.asw').forEach(function(b){b.addEventListener('c
   fetch('/api/setup/action-switch',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({name:'operator',aid:b.dataset.aid,on:b.checked,passphrase:p?p.value:''})})
   .then(function(x){return x.json().then(function(j){
-    if(x.status===200){r.textContent=b.dataset.aid+' is '+(b.checked?'on':'off')+'.';}
+    if(x.status===200){r.textContent=b.parentNode.textContent.trim()+' is '+(b.checked?'on':'off')+'.';}
     else{b.checked=!b.checked;r.textContent=j.error||'failed';}});})
   .catch(function(){b.checked=!b.checked;r.textContent='could not reach the console';})
   .then(function(){b.disabled=false;});
-});});})();</script></section>""")
+});});})();</script>""")
+
+
+def _setting(key, title, now, button, body="", href=""):
+    """One line of Settings: what it is, what it is set to, and one way to change it."""
+    e = html.escape
+    line = f"<div class=m><b>{e(title)}</b><p>{now}</p></div>"
+    if href:
+        return f"<div class=lrow id=set-{key}>{line}<div class=acts><a class=btn href='{href}'>{e(button)}</a></div></div>"
+    return (f"<details class=setrow id=set-{key}><summary class=lrow>{line}"
+            f"<span class='btn setbtn'>{e(button)}<span class=sr-only> {e(title)}</span></span></summary>"
+            f"<div class=setbody>{body}</div></details>")
 
 
 def render_customization(state):
-    """White-label the console: product name, maker, agent name, palette. A customer
-    stands up their own branded console from here; the values live in one instance file
-    the product reads, never in code. Writes go through the root helper, like every
-    other config change."""
+    """Settings: what is set now, one line each, and one button to change it. The values live
+    in one instance file the product reads, never in code; writes go through the root helper."""
     e = html.escape
     inst = load_instance()
     age = age_seconds(state.get("generated_at", ""))
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
-    doc = page_head("Customisation — " + inst["product_name"], inst)
-    doc.append(header_html(state, ev, age, "customization", crumb="Customisation"))
-    doc.append("<main id=main class=wrap>")
-    doc.append("<section aria-label='Customisation'><div class=ah><h2 class=title>"
-               "Make this console your own</h2><span class=meta>Colours, typeface, and "
-               "the defaults a new server build starts from - change them and the whole "
-               "console, its downloads page and its favicon follow. AI assistant set-up "
-               "lives on <a href='/agent'>AI Connections</a>.</span></div>")
-    def fld(k, label, hint, maxlen=40, typ="text", ph=""):
-        pha = f" placeholder='{e(ph)}'" if ph else ""
-        return (f"<label class=fl>{e(label)}<input id=cz-{k} type={typ} "
-                f"maxlength={maxlen} value='{e(str(inst[k]))}'{pha}>"
-                f"<span class=hint>{e(hint)}</span></label>")
+    admin = console_is_admin(inst)
+    locked = auth_configured()
+
+    def fld(k, label, maxlen=40, ph=""):
+        return (f"<label class=fld>{e(label)}<input id=cz-{k} maxlength={maxlen} "
+                f"value='{e(str(inst[k]))}' placeholder='{e(ph)}'></label>")
+
     def col(k, label):
-        return (f"<label class=fl>{e(label)}<span class=cz-colwrap>"
-                f"<input id=cz-{k} type=color value='{e(inst[k])}'>"
-                f"<code>{e(inst[k])}</code></span></label>")
-    doc.append("<form id=czform class=depcard>")
-    doc.append("<div class=fl style='grid-column:1/-1'><span class=wz-comp-t>Design</span>"
-               "<span class=hint>how the console looks, everywhere it renders</span></div>")
-    _fsel = "".join(
-        f"<option value={v}{' selected' if inst.get('font', 'standard') == v else ''}>{lbl}</option>"
-        for v, lbl in (("standard", "Standard - the Vantage pairing"),
-                       ("system", "System - this device's own typeface"),
-                       ("serif", "Serif - editorial")))
-    doc.append("<label class=fl>Typeface"
-               f"<select id=cz-font>{_fsel}</select>"
-               "<span class=hint>headings and body together; code stays monospaced</span></label>")
-    doc.append(col("accent", "Accent"))
-    doc.append(col("accent_2", "Accent (light)"))
-    doc.append(col("ink", "Mark ink"))
-    doc.append(col("band", "Band / favicon ground"))
-    doc.append(col("accent_warm", "Mark rays"))
-    doc.append("<div class=fl style='grid-column:1/-1'><span class=wz-comp-t>Console mode</span>"
-               "<span class=hint>what this console is allowed to do to the estate</span></div>")
-    _mode_now = inst.get("console_mode", "admin")
-    doc.append("<label class=fl>Mode"
-               f"<select id=cz-console_mode data-orig='{e(_mode_now)}'>"
-               f"<option value=admin{' selected' if _mode_now == 'admin' else ''}>"
-               "admin - full estate control</option>"
-               f"<option value=client{' selected' if _mode_now == 'client' else ''}>"
-               "client - watch and operate, never reshape</option></select>"
-               "<span class=hint>client mode hides Deploy and refuses estate-shaping "
-               "actions on this console; devices, files and the vault stay full. Turning "
-               "the last admin into a client would leave the estate with no controller, so "
-               "the change is password-protected</span></label>")
-    # the mode change is guarded: it only reveals when the mode actually differs, and the
-    # server re-checks the operator password before applying it
-    if auth_configured():
-        doc.append("<label class=fl id=cz-modepw-row hidden style='grid-column:1/-1'>"
-                   "Operator password"
-                   "<input type=password id=cz-modepw autocomplete=current-password>"
-                   "<span class=hint>changing console mode needs your operator "
-                   "password</span></label>")
-    doc.append("<div class=fl style='grid-column:1/-1'><span class=wz-comp-t>Build defaults</span>"
-               "<span class=hint>the PKI identity a new server's certificate authority "
-               "carries, prefilled in the Deploy wizard. Enter these once: a console "
-               "installed from this one (Operations &rsaquo; Install a console) starts "
-               "with the same design and defaults</span></div>")
-    doc.append(fld("org", "Organisation", "PKI organisation", ph="e.g. Acme Defence"))
-    doc.append(fld("org_unit", "Org unit", "PKI organisational unit", ph="e.g. Operations"))
-    doc.append(fld("country", "Country", "2-letter code", maxlen=2, ph="e.g. GB"))
-    doc.append(fld("state", "State / county", "PKI state", ph="e.g. Hampshire"))
-    doc.append(fld("city", "City", "PKI locality", ph="e.g. Andover"))
-    if "provision-server" in acts or True:
-        doc.append("<div class=fedpop-act style='grid-column:1/-1'>"
-                   "<button type=submit class='a-go confirm' id=czgo>Save and apply</button>"
-                   "<span id=cz-res class=lib-status role=status style='margin-left:12px'></span>"
-                   "</div>")
-    doc.append("</form>")
-    if console_is_admin():
-        doc.append(render_action_switches(cfg))
-    # operator sign-in password: the product's front door. No password = the console runs
-    # open (today's tailnet-trusted posture) and Overview carries a banner until one is set.
-    doc.append("<section aria-label='Sign-in'><div class=ah><h2 class=title>Sign-in</h2>"
-               "<span class=meta>One operator password guards this console. "
-               + ("A password is currently set; sessions last 12 hours."
-                  if auth_configured() else
-                  "No password is set: the console is open to anyone who can reach it.")
-               + "</span></div><form id=pwform class=depcard>")
-    if auth_configured():
-        doc.append("<label class=fl>Current password<input type=password id=pw-cur "
-                   "autocomplete=current-password></label>")
-    doc.append("<label class=fl>New password<input type=password id=pw-new minlength=12 "
-               "autocomplete=new-password required>"
-               "<span class=hint>at least 12 characters. Length beats complexity: a "
-               "phrase of three or four unrelated words is strong and typeable.</span></label>"
-               "<label class=fl>Confirm new password<input type=password id=pw-new2 "
-               "minlength=12 autocomplete=new-password required>"
-               "<span class=hint>typed again, to catch a slip</span></label>"
-               "<div class=fedpop-act><button type=submit class='a-go confirm'>"
-               + ("Change password" if auth_configured() else "Set password")
-               + "</button><span id=pw-res class=lib-status role=status "
-               "style='margin-left:12px'></span></div></form></section>")
-    doc.append("""<script>(function(){
-var pf=document.getElementById('pwform');
-if(pf)pf.addEventListener('submit',function(ev){ev.preventDefault();
-  var n1=document.getElementById('pw-new').value,
-      n2=document.getElementById('pw-new2').value;
-  if(n1!==n2){document.getElementById('pw-res').textContent='The two passwords do not match.';return;}
-  var r=document.getElementById('pw-res');r.textContent='Saving\\u2026';
-  var cur=document.getElementById('pw-cur');
-  fetch('/api/setup/password',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name:'operator',current:cur?cur.value:'',
-      new:document.getElementById('pw-new').value})})
-  .then(function(x){return x.json().then(function(j){return{code:x.status,j:j};});})
-  .then(function(x){if(x.code===200){r.textContent='Password set. It applies from the next sign-in.';}
-    else{r.textContent=x.j.error||'failed';}})
-  .catch(function(){r.textContent='could not reach the console';});
-});})();</script>""")
-    doc.append("""<script>(function(){
-var f=document.getElementById('czform'); if(!f)return;
-f.querySelectorAll("input[type=color]").forEach(function(i){
-  var code=i.parentNode.querySelector('code');
-  i.addEventListener('input',function(){if(code)code.textContent=i.value;});
-});
-// reveal the operator-password field only when the console mode is actually changing
-(function(){var m=document.getElementById('cz-console_mode'),row=document.getElementById('cz-modepw-row');
-  if(m&&row)m.addEventListener('change',function(){
-    var chg=m.value!==m.getAttribute('data-orig');
-    row.hidden=!chg; if(!chg){var p=document.getElementById('cz-modepw');if(p)p.value='';}});})();
-f.addEventListener('submit',function(ev){ev.preventDefault();
-  var r=document.getElementById('cz-res');r.textContent='Saving\\u2026';
-  // send ONLY what this form carries; the API merges, so identity fields
-  // (product name, maker, tagline, assistant) keep their stored values
-  var body={};
-  ['font','console_mode','accent','accent_2','ink','band','accent_warm',
-   'org','org_unit','country','state','city'].forEach(function(k){
-    var el=document.getElementById('cz-'+k); if(el) body[k]=el.value;
-  });
-  // a console-role change is a deliberate commit: confirm it, require the operator
-  // password, and reload so the new mode's surface (admin estate vs this box only) shows.
-  var m=document.getElementById('cz-console_mode'),pw=document.getElementById('cz-modepw');
-  var modeChanging=!!(m&&m.value!==m.getAttribute('data-orig'));
-  if(modeChanging){
-    if(pw&&!pw.value){r.textContent='enter your operator password to change console mode';return;}
-    if(!confirm('Change this console to '+m.value.toUpperCase()+' mode?\\n\\n'+
-        (m.value==='admin'?'It will be able to manage the WHOLE ESTATE.'
-                          :'It will manage ONLY this box.')+
-        '\\n\\nThe page reloads to apply it.')){r.textContent='Role change cancelled.';return;}
-    if(pw)body.mode_passphrase=pw.value;}
-  fetch('/api/setup/instance',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body)}).then(function(x){return x.json().then(function(j){return{code:x.status,j:j};});})
-  .then(function(x){if(x.code===200){
-      r.textContent=(modeChanging?'Console role changed. Reloading\\u2026':'Saved. Reloading\\u2026');
-      setTimeout(function(){location.reload();},900);}
-    else{r.textContent=x.j.error||'failed';}}).catch(function(){r.textContent='could not reach the console';});
-});})();</script>""")
+        return (f"<label class=fld>{e(label)}<span class=cz-colwrap>"
+                f"<input id=cz-{k} type=color value='{e(inst[k])}'><code>{e(inst[k])}</code></span></label>")
+
+    def form(body, button="Save"):
+        return (f"<form class=czform><div class=fgrid>{body}</div><div class=setgo>"
+                f"<button type=submit class='btn p'>{button}</button>"
+                "<span class='cz-res lib-status' role=status></span></div></form>")
+
+    # the operator's sign-in password: the product's front door
+    pw = ("<form id=pwform><div class=fgrid>"
+          + ("<label class='fld wide'>Current password<input type=password id=pw-cur "
+             "autocomplete=current-password></label>" if locked else "")
+          + "<label class=fld>New password<input type=password id=pw-new minlength=12 "
+          "autocomplete=new-password required><span class=hint>At least 12 characters. Three or four "
+          "unrelated words make a strong one you can type.</span></label>"
+          "<label class=fld>New password again<input type=password id=pw-new2 minlength=12 "
+          "autocomplete=new-password required></label></div><div class=setgo>"
+          f"<button type=submit class='btn p'>{'Change password' if locked else 'Set password'}</button>"
+          "<span id=pw-res class=lib-status role=status></span></div></form>")
+    rows = [_setting("password", "Password",
+                     "Set. You stay signed in for 12 hours." if locked
+                     else "Not set. Anyone who can reach this console can use it.",
+                     "Change" if locked else "Set one", pw)]
+    if admin:
+        conns = [c for c in load_connections() if not c.get("revoked")] if inst["agent_enabled"] else []
+        rows.append(_setting("ai", "AI assistants",
+                             (f"{len(conns)} connected. " if conns else "None connected. ")
+                             + "You choose what an assistant may see and do.",
+                             "Manage" if conns else "Connect one", href="/agent"))
+        on = len(enabled_actions(cfg))
+        rows.append(_setting("actions", "What this console may do", f"{on} of {len(ACTIONS)} actions are on.",
+                             "Review", render_action_switches(cfg)))
+    filled = [inst[k] for k in ("org", "org_unit", "city", "state", "country") if inst[k]]
+    rows.append(_setting(
+        "defaults", "Details for new servers",
+        (e(", ".join(filled)) + "." if filled else "Not filled in.")
+        + " Your organisation and place, used on certificates.",
+        "Change" if filled else "Fill in",
+        form(fld("org", "Organisation", ph="e.g. Acme Defence") + fld("org_unit", "Unit or team", ph="e.g. Operations")
+             + fld("city", "Town or city", ph="e.g. Andover") + fld("state", "County", ph="e.g. Hampshire")
+             + fld("country", "Country code", maxlen=2, ph="GB"))))
+    mode = inst.get("console_mode", "admin")
+    # The role change is guarded: the password shows only when the role actually differs, and
+    # the server checks it again before applying the change.
+    rows.append(_setting(
+        "role", "This console's role",
+        "Full control of every server." if mode == "admin" else "Looks after this server only.", "Change",
+        form("<label class='fld wide'>Role"
+             f"<select id=cz-console_mode data-orig='{e(mode)}'>"
+             f"<option value=admin{' selected' if mode == 'admin' else ''}>Full control of every server (admin)</option>"
+             f"<option value=client{' selected' if mode == 'client' else ''}>This server only (client)</option></select>"
+             "<span class=hint>With this server only, the console cannot add servers, link them or connect an AI "
+             "assistant. Handsets, files and notes stay. Keep at least one console with full control.</span></label>"
+             + ("<label class='fld wide' id=cz-modepw-row hidden>Operator password"
+                "<input type=password id=cz-modepw autocomplete=current-password></label>" if locked else ""),
+             "Change role")))
+    own = any(inst[k].lower() != INSTANCE_DEFAULTS[k].lower() for k in _INSTANCE_COLOR) or inst["font"] != "standard"
+    fonts = "".join(f"<option value={v}{' selected' if inst['font'] == v else ''}>{lbl}</option>"
+                    for v, lbl in (("standard", "Standard"), ("system", "This device's own typeface"),
+                                   ("serif", "Serif")))
+    rows.append(_setting(
+        "look", "Colours and type", "Your own." if own else "Standard.", "Change",
+        form(f"<label class='fld wide'>Typeface<select id=cz-font>{fonts}</select></label>"
+             + col("accent", "Buttons and links") + col("accent_2", "Light tint")
+             + col("band", "Logo mountain") + col("accent_warm", "Logo rays")
+             + col("ink", "Logo on a dark background"))
+        + "<p class=meta>The phone download page and the browser tab's icon follow these too.</p>"))
+
+    doc = page_head("Settings, " + inst["product_name"], inst)
+    doc.append(header_html(state, ev, age, "settings"))
+    doc.append("<main id=main class=wrap>" + page_top("Settings") + "<section class='card settings'>"
+               + "".join(rows) + "</section>" + f"<script>{SETTINGS_JS}</script>")
     doc.append(footer_html(state, acts))
     return "".join(doc)
 
 
-def render_error(err, active="estate", title="Board unavailable."):
+SETTINGS_JS = r"""
+(function(){
+var pf=document.getElementById('pwform');
+if(pf)pf.addEventListener('submit',function(ev){ev.preventDefault();
+  var n1=document.getElementById('pw-new').value,n2=document.getElementById('pw-new2').value,
+      r=document.getElementById('pw-res'),cur=document.getElementById('pw-cur');
+  if(n1!==n2){r.textContent='The two passwords do not match.';return;}
+  r.textContent='Saving…';
+  fetch('/api/setup/password',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'operator',current:cur?cur.value:'',new:n1})})
+  .then(function(x){return x.json().then(function(j){return{code:x.status,j:j};});})
+  .then(function(x){if(x.code===200){r.textContent='Password set. It applies from the next sign-in.';}
+    else{r.textContent=x.j.error||'That did not work.';}})
+  .catch(function(){r.textContent='Could not reach the console.';});
+});
+var m=document.getElementById('cz-console_mode'),row=document.getElementById('cz-modepw-row'),
+    pw=document.getElementById('cz-modepw');
+if(m&&row)m.addEventListener('change',function(){
+  row.hidden=m.value===m.getAttribute('data-orig');if(row.hidden&&pw)pw.value='';});
+document.querySelectorAll('input[type=color]').forEach(function(i){
+  var code=i.parentNode.querySelector('code');
+  i.addEventListener('input',function(){if(code)code.textContent=i.value;});});
+// Each form sends only what it carries; the console merges, so nothing else is touched.
+document.querySelectorAll('.czform').forEach(function(f){f.addEventListener('submit',function(ev){
+  ev.preventDefault();
+  var r=f.querySelector('.cz-res'),body={};
+  f.querySelectorAll('[id^="cz-"]').forEach(function(el){
+    var k=el.id.slice(3);if(k!=='modepw'&&k!=='modepw-row')body[k]=k==='country'?el.value.toUpperCase():el.value;});
+  var role=m&&f.contains(m);
+  if(role){
+    if(m.value===m.getAttribute('data-orig')){r.textContent='That is already its role.';return;}
+    if(pw&&!pw.value){r.textContent='Enter your operator password to change the role.';pw.focus();return;}
+    if(!confirm(m.value==='admin'?'Give this console full control of every server?'
+        :'Limit this console to this server only? It can no longer add or link servers.'))return;
+    if(pw)body.mode_passphrase=pw.value;
+  }
+  r.textContent='Saving…';
+  fetch('/api/setup/instance',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)}).then(function(x){return x.json().then(function(j){return{code:x.status,j:j};});})
+  .then(function(x){if(x.code===200){r.textContent='Saved. Reloading…';
+      setTimeout(function(){location.reload();},900);}
+    else{r.textContent=x.j.error||'That did not work.';}})
+  .catch(function(){r.textContent='Could not reach the console.';});
+});});
+if(location.hash){var d=document.getElementById(location.hash.slice(1));if(d&&d.tagName==='DETAILS')d.open=true;}
+})();
+"""
+
+
+def render_error(err, active="estate", title="This page cannot be shown."):
     e = html.escape
     inst = load_instance()
     doc = page_head(inst["product_name"], inst)
-    doc.append("<header><div class=head>" + brand_mark(inst)
-               + f"<span class=brand>{e(inst['product_name'])}</span>"
-               + "<h1 class=eyebrow-h>Overview</h1></div>"
-               + nav_html({}, active, inst) + "</header>"
-               f"<main id=main class=wrap><div class='banner stale'>"
-               f"<b>{e(title)}</b> {e(err)} <a href='/'>Back to Overview</a></div></main></body></html>")
+    doc.append(header_html({}, "UNKNOWN", None, active, say=title.rstrip("."), sky="none")
+               + f"<main id=main class=wrap><section class=card><h1 class=title>{e(title.rstrip('.'))}</h1>"
+               f"<p>{e(err)}</p><p><a class=btn href='/'>Back to Overview</a></p></section></main></body></html>")
     return "".join(doc)
 
 
@@ -11274,10 +11948,26 @@ def tile_awaiting(t):
     takserver in its software inventory - is AWAITING BUILD, not FAIL. The checker is
     rightly honest about an empty box; the estate should not scream about a server that
     does not exist yet."""
-    if t.get("result") != "FAIL" or not t.get("reachable"):
+    # result_raw is what the checker said; result may still read WARN for the one poll the
+    # collector holds a new failure, and for that poll this box looked like a sick server
+    if (t.get("result_raw") or t.get("result")) != "FAIL" or not t.get("reachable"):
+        return False
+    # a built server with an old checker reports no inventory, so one bad poll is not enough:
+    # TAK Server itself has to be missing
+    if t.get("unconfirmed") and not any(
+            c.get("name") == "takserver" and c.get("category") == "service"
+            and c.get("status") == "FAIL" for c in t.get("checks") or []):
         return False
     rows = software_rows(t)
     return bool(rows) and not any(s.get("name") == "takserver" for s in rows)
+
+
+def build_href(t):
+    """Where 'Build this server' goes. The console's own machine has its own route, which
+    sends the TAK Server file across; the connected-box route expects it there already."""
+    if t.get("link_host") in ("127.0.0.1", "localhost"):
+        return "/deploy?self=1"
+    return f"/deploy?box={t.get('name', '')}"
 
 
 def tile_is_admin_box(t, chost):
@@ -11321,7 +12011,7 @@ def _tile_mesh_row(t):
 
 
 def _tile_issues(t):
-    # the FAIL/WARN checks, on the tile face, so a problem shows without expanding
+    # the failing checks, on the row's face, so a problem shows without expanding
     e = html.escape
     bad = [ck for ck in (t.get("checks") or []) if ck.get("status") in ("FAIL", "WARN")]
     if not bad:
@@ -11329,12 +12019,9 @@ def _tile_issues(t):
     bad.sort(key=lambda ck: 0 if ck.get("status") == "FAIL" else 1)
     items = []
     for ck in bad[:3]:
-        st = ck.get("status", "")
-        nm = f"{ck.get('category', '')} › {ck.get('name', '')}".strip(" ›")
-        dt = ck.get("detail", "")
-        items.append(f"<li class='iss {e(st)}'><span class=iss-st>{e(st)}</span>"
-                     f"<span class=iss-nm>{e(nm)}</span>"
-                     + (f"<span class=iss-dt>{e(dt)}</span>" if dt else "") + "</li>")
+        items.append(f"<li class='iss {e(ck.get('status', ''))}'><b>{e(plain_problem(ck)[0])}</b>"
+                     + (f"<span class=iss-dt>{e(ck['detail'])}</span>" if ck.get("detail") else "")
+                     + "</li>")
     if len(bad) > 3:
         items.append(f"<li class=iss-more>+{len(bad) - 3} more</li>")
     return f"<ul class=tissues>{''.join(items)}</ul>"
@@ -11387,336 +12074,459 @@ def _tile_quick(name, acts, act_targets, t=None):
     return f"<div class=tquick>{''.join(links)}</div>"
 
 
-def server_board_html(state, history=None, desired=None, cfg=None, quick=False):
-    """The estate as tiles. `quick` adds the per-box quick links (Operations); Overview
-    renders the same board without them. Every tile opens that box's own server page,
-    which is where the full action set lives."""
+# ---- checks in the operator's words ---------------------------------------------------
+# The checker names a check for the person who wrote it: "cert > server (8089)". These two
+# functions say what it means to the person running the server. The checker's own name and
+# detail stay one press away under "Show all checks", because that is what you search for.
+
+def _day_of(detail):
+    """'expires in 24d (Jan 25 12:00:00 2027 GMT)' gives '25 January'."""
+    m = re.search(r"\(([A-Z][a-z]{2}) +(\d{1,2}) [\d:]+ (\d{4})", str(detail or ""))
+    if not m:
+        return ""
+    try:
+        return f"{int(m.group(2))} " + datetime.strptime(m.group(1), "%b").strftime("%B")
+    except ValueError:
+        return ""
+
+
+def plain_problem(ck):
+    """(what is wrong, what it does to you, what to do) for a failing or warning check. The
+    last is trusted HTML and may be empty. An unknown check falls back to its own name."""
+    cat = str(ck.get("category") or "")
+    name = str(ck.get("name") or "")
+    det = str(ck.get("detail") or "")
+    val = ck.get("value")
+    short = name.removesuffix(".service")
+    if cat == "cert":
+        what = {"server (8089)": "The certificate phones connect with",
+                "8446 expiry": "The certificate new phones and browsers check",
+                "tailscale": "The Tailscale certificate"}.get(name)
+        if what and isinstance(val, (int, float)):
+            day = _day_of(det)
+            todo = ""
+            if name == "server (8089)":
+                todo = ("<p>Vantage cannot renew this one for you yet. It is made on the server itself, "
+                        "with TAK Server&rsquo;s own <code>makeCert.sh</code> in <code>/opt/tak/certs</code>, "
+                        "under the same server name; then TAK Server is restarted. Copy "
+                        "<code>/opt/tak/certs</code> somewhere safe first.</p>"
+                        "<p>Phones that have already joined carry on, because the authority that signs "
+                        "the certificate does not change.</p>")
+                hurts = "Phones stop connecting"
+            else:
+                hurts = "New phones cannot join, and browsers show a warning,"
+            if val <= 0 or "expired" in det:
+                return what + " has run out", f"{hurts} until it is renewed.", todo
+            n = int(val)
+            return (f"{what} runs out in {n} day{'s' if n != 1 else ''}",
+                    f"{hurts} " + (f"on {day} " if day else "when it does ") + "unless it is renewed.", todo)
+        if what:
+            return what + " could not be read", "If phones cannot connect either, start with TAK Server itself.", ""
+        if name == "8446 issuer":
+            return "New phones will not trust the joining code", "The certificate is not one phones already know.", ""
+        if name == "certbot.timer":
+            return "Automatic certificate renewal is off", "The public certificate will run out unless you renew it.", ""
+    if cat == "service":
+        if name == "takserver":
+            return "TAK Server is not running", "No phone can connect until it is.", ""
+        if name.startswith("postgresql"):
+            return "The database is not running", "TAK Server cannot work without it.", ""
+        if name == "takserver@boot":
+            return ("TAK Server will not start by itself after a restart",
+                    "It stays down after a power cut or a reboot until someone starts it.", "")
+        return f"{short} is not running", "", ""
+    if cat == "port":
+        if name == "tcp/8089":
+            return "Phones cannot reach TAK Server", "Nothing is listening on port 8089.", ""
+        return f"Nothing is listening on {name.replace('tcp/', 'port ').replace('udp/', 'UDP port ')}", \
+            ("The admin pages use it." if name in ("tcp/8443", "tcp/8446") else ""), ""
+    if cat == "tls":
+        return "TAK Server is not answering phones", "It did not complete a secure connection in three tries.", ""
+    if cat == "dns":
+        return f"The name {name} does not point anywhere", "Phones use that name to find the server.", ""
+    if cat == "time":
+        return "The clock is not being kept right", "Contacts vanish from the map when clocks disagree.", ""
+    if cat == "capacity":
+        if name == "root filesystem" and isinstance(val, (int, float)):
+            return f"The disk is {int(val)}% full", "TAK Server stops when it runs out of space.", ""
+        if name == "LVM snapshot":
+            return "An old snapshot is still taking up space", "Delete it once you are happy with the build.", ""
+        return f"Low on {name}", "", ""
+    if cat == "firewall":
+        return "The firewall does not match what this box should allow", "", ""
+    if cat == "logs":
+        return {"ERROR lines (48h)": ("TAK Server logged errors in the last two days", "", ""),
+                "TLS handshake failures (48h)": ("Some devices tried to connect and failed",
+                                                 "On a public server this is often strangers scanning it.", ""),
+                "distinct handshake sources (48h)": ("Failed connections are coming from many places",
+                                                     "On a public server this is often strangers scanning it.", ""),
+                "failed auth": ("Some sign-ins to TAK Server failed", "", "")}.get(
+                    name, ("The logs need a look", "", ""))
+    if cat == "maps":
+        return "No maps are being served", "Maps are fitted, and none has been added yet.", ""
+    if cat == "media":
+        return "The video service is not answering", "", ""
+    if cat == "host" and name == "loadout drift":
+        return "Something is running that you said this box does not carry", "", ""
+    return " ".join(x for x in (cat, name) if x).capitalize() or "A check needs a look", "", ""
+
+
+def plain_fact(ck):
+    """(label, value) for a check that is fine, or None where it has no plain reading."""
+    cat, name = str(ck.get("category") or ""), str(ck.get("name") or "")
+    det, val = str(ck.get("detail") or ""), ck.get("value")
+    if cat == "service":
+        if name == "takserver@boot":
+            return "Starts after a reboot", "Yes"
+        lbl = {"takserver": "TAK Server", "postgresql": "Database", "mediamtx": "Video",
+               "cloudtak": "CloudTAK web map"}.get(name.removesuffix(".service"))
+        return (lbl, "Running") if lbl else None
+    if cat == "tls" and name == "8089 handshake":
+        return "Answers phones", "Yes"
+    if cat == "capacity":
+        if name == "root filesystem":
+            return "Storage", det
+        if name == "memory":
+            return "Memory", det.replace("Gi", " GB")
+    if cat == "time":
+        return "Clock", "Correct"
+    if cat == "logs" and name == "ERROR lines (48h)":
+        return "Errors in the last 2 days", ("None" if det.startswith("0 ") else det)
+    if cat == "cert" and isinstance(val, (int, float)) and name in ("server (8089)", "8446 expiry"):
+        return ("Phone certificate" if name.startswith("server") else "Public certificate",
+                f"{int(val)} days left")
+    return None
+
+
+def checks_line(t):
+    """'17 of 18 checks are fine.' Checks that do not apply to this box are not counted."""
+    c = t.get("counts") or {}
+    ok = int(c.get("ok", 0) or 0)
+    total = ok + int(c.get("warn", 0) or 0) + int(c.get("fail", 0) or 0)
+    if not total:
+        return ""
+    return f"All {total} checks are fine." if ok == total else f"{ok} of {total} checks are fine."
+
+
+def _urgency(t):
+    """Worst first: on a twenty-box estate the dead one must not sit below three screens of
+    green (usability review, 4 Sep 2026)."""
+    r = t.get("result", "UNKNOWN")
+    if t.get("expected_offline") and r == "OFFLINE":
+        return 6
+    if tile_awaiting(t):
+        return 4
+    return {"FAIL": 0, "UNREACHABLE": 1, "WARN": 2, "UNKNOWN": 3, "OK": 5}.get(r, 3)
+
+
+def status_word(t):
+    tok = box_token(t)
+    return f"<span class='stw {html.escape(tok)}'><i></i>{html.escape(VERDICT_WORDS.get(tok, tok))}</span>"
+
+
+def server_board_html(state, history=None, desired=None, cfg=None, quick=False,
+                      issues=False):
+    """Every server, one row each. Overview and Servers show the SAME rows with the same
+    buttons: two routes to one box that do not offer the same things teach an operator to
+    distrust the one with less on it. `quick` adds the jumps into a box's own page, which is
+    where every action, confirm and password lives."""
     e = html.escape
-    targets = state.get("targets", [])
-    awaiting = {t.get("name") for t in targets if tile_awaiting(t)}
     chost = str(state.get("console_host") or "")
     acts = enabled_actions(cfg) if quick else []
     act_targets = set((cfg or {}).get("targets", {}).keys()) if quick else set()
     out = ["<div class=board>"]
-    # worst first: on a twenty-box estate the dead one must not sit below three screens of
-    # green (usability review, 4 Sep 2026); the chips carry the state, the order carries the urgency
-    def _rank(t):
-        r = t.get("result", "UNKNOWN")
-        if t.get("expected_offline") and r == "OFFLINE":
-            return 6
-        if t.get("name") in awaiting:
-            return 4
-        return {"FAIL": 0, "UNREACHABLE": 1, "WARN": 2, "UNKNOWN": 3, "OK": 5}.get(r, 3)
-    targets = sorted(targets, key=_rank)
-    for t in targets:
+    for t in sorted(state.get("targets", []), key=_urgency):
         res, name = t.get("result", "UNKNOWN"), t.get("name", "?")
-        c = t.get("counts") or {}
-        if name in awaiting:
-            res_cls, chip = "BUILD", "AWAITING BUILD"
-            sub = "in the estate, no TAK Server on it yet"
+        label = str(t.get("label") or name)
+        waiting = tile_awaiting(t)
+        bits = [str(t.get("fqdn") or "")]
+        if tile_is_admin_box(t, chost):
+            bits.append("This console runs on it")
+        line = ". ".join(b for b in bits if b)
+        line += "." if line else ""
+        if waiting:
+            line += " Connected, with no TAK Server on it yet."
         elif res == "OFFLINE" and t.get("expected_offline"):
-            res_cls, chip = "OFFLINE", "TURNED OFF"
-            sub = "in store - not counted against the estate"
+            line += " You marked it as turned off, so it is not counted as a fault."
         elif t.get("mark_stale"):
-            res_cls, chip = res, res
-            sub = "marked turned off, but it answered"
+            line += " You marked it as turned off, but it answered."
+        elif res == "UNREACHABLE":
+            line += " It did not answer the last check."
         else:
-            res_cls, chip = res, res
-            sub = str(t.get("fqdn") or t.get("profile") or "")
-        admin = ("<span class=chip-admin title='this box runs the console you are "
-                 "looking at'>admin</span>" if tile_is_admin_box(t, chost) else "")
-        out.append(f"<details class='tile {e(res_cls)}' data-name='{e(name)}'><summary>"
-                   f"<div class=t1><div><div class=nm>{e(t.get('label', name))}{admin}</div>"
-                   f"<div class=sub>{e(sub)}</div>{_tile_svc_row(t)}{_tile_mesh_row(t)}</div>"
-                   f"<span class='chip c-{e(res_cls)}'>{e(chip)}</span></div>")
-        if c:
-            out.append("<div class=counts>"
-                       f"<span class=k-ok><b>{c.get('ok', 0)}</b> ok</span>"
-                       f"<span class=k-warn><b>{c.get('warn', 0)}</b> warn</span>"
-                       f"<span class=k-fail><b>{c.get('fail', 0)}</b> fail</span>"
-                       f"<span><b>{c.get('skip', 0)}</b> skip</span></div>")
-        out.append(_tile_issues(t))
-        if history is not None:
-            out.append(uptime_strip(history, name, 48, mini=True))
-        if quick:
-            out.append(_tile_quick(name, acts, act_targets, t))
-        # The way into a box, on the face of the card. It used to live at the bottom of
-        # the collapsed section, so reaching a server meant opening "what's installed",
-        # scrolling past an inventory nobody wanted, and finding a link. The one thing
-        # every tile is for should not be the hardest thing on it.
-        # stopPropagation because the whole summary toggles the fold on click.
-        out.append(f"<a class=tile-open-face href='/server/{e(name)}' "
-                   "onclick='event.stopPropagation()'>Open box &rsaquo;</a>")
-        out.append("<div class=tile-toggle><span class=chev></span>"
-                   "What's installed &amp; baseline</div></summary>")
-        out.append("<div class=tile-body>" + _tile_inventory(t, desired) + "</div></details>")
+            line += " " + checks_line(t)
+        buttons = ""
+        if waiting and console_is_admin():
+            buttons += f"<a class='btn p' href='{e(build_href(t))}'>Build this server</a>"
+        elif ("enrol-device" in acts and name in act_targets
+              and res not in ("UNREACHABLE", "OFFLINE")):
+            buttons += f"<a class=btn href='/server/{e(name)}#act-enrol-device'>Add a handset</a>"
+        buttons += (f"<a class=btn href='/server/{e(name)}'>Open"
+                    f"<span class=sr-only> {e(label)}</span></a>")
+        more = ""
+        if not waiting:
+            more = ("<details class=more><summary>More</summary>"
+                    + (_tile_quick(name, acts, act_targets, t) if quick else "")
+                    + _tile_inventory(t, desired)
+                    + (uptime_strip(history, name, 48, mini=True) if history is not None else "")
+                    + "</details>")
+        out.append(f"<div class='lrow srow {e(box_token(t))}' data-name='{e(name)}'>{status_word(t)}"
+                   f"<div class=m><b>{e(label)}</b><p>{e(line.strip())}</p>"
+                   + (_tile_issues(t) if issues and not waiting else "") + _tile_mesh_row(t) + more
+                   + f"</div><div class=acts>{buttons}</div></div>")
     out.append("</div>")
     return "".join(out)
 
 
+def _todo_row(title, detail, href, button, main=False, token="", extra=""):
+    e = html.escape
+    return (f"<div class='lrow todo {e(token)}'><div class=m><b>{e(title)}</b>"
+            + (f"<p>{e(detail)}</p>" if detail else "") + extra
+            + f"</div><div class=acts><a class='btn{' p' if main else ''}' href='{e(href)}'>"
+            f"{e(button)}</a></div></div>")
+
+
+def todo_html(state, desired, acts, act_targets):
+    """What needs doing, worst first, each with one button. A box that is down gets one line
+    however many of its checks fail, because one cause fails most of them."""
+    rows = []
+    lj = setup_last_job()
+    if lj and lj.get("status") == "running":
+        where = f" on {lj['target']}" if lj.get("target") else ""
+        rows.append(_todo_row(f"A server build is running{where}",
+                              "It carries on whatever this page does. A full build takes 20 to 30 minutes.",
+                              "/deploy", "Watch its progress", main=True))
+    for t in sorted(state.get("targets", []), key=_urgency):
+        name, res = t.get("name", "?"), t.get("result", "UNKNOWN")
+        label = str(t.get("label") or name)
+        page = f"/server/{name}"
+        if tile_awaiting(t):
+            if console_is_admin():
+                rows.append(_todo_row(f"{label} is ready to build",
+                                      "It is connected and has no TAK Server on it yet.",
+                                      build_href(t), "Build this server", main=not rows))
+            continue
+        if t.get("mark_stale"):
+            rows.append(_todo_row(f"{label} is marked as turned off, but it answered",
+                                  "If it is back in service, mark it as turned on.",
+                                  page + "#housekeeping", "Open"))
+        if t.get("expected_offline") and res == "OFFLINE":
+            continue
+        if res == "UNREACHABLE":
+            rows.append(_todo_row(f"{label} cannot be reached",
+                                  "Check its power and its network. If it is in store, mark it as turned off.",
+                                  page, "See what to do", main=not rows, token="FAIL"))
+            continue
+        bad = [c for c in (t.get("checks") or []) if c.get("status") in ("FAIL", "WARN")]
+        bad.sort(key=lambda c: 0 if c.get("status") == "FAIL" else 1)
+        if res == "FAIL":
+            first = plain_problem(bad[0]) if bad else ("It is not answering as it should", "", "")
+            more = f" {len(bad) - 1} other checks need a look too." if len(bad) > 2 else ""
+            rows.append(_todo_row(f"{label}: {first[0]}", (first[1] + more).strip(), page,
+                                  "See what to do", main=not rows, token="FAIL"))
+        elif res == "WARN" and not t.get("unconfirmed"):
+            for c in bad[:2]:
+                p = plain_problem(c)
+                rows.append(_todo_row(f"{label}: {p[0]}", p[1], page, "See what to do",
+                                      main=not rows, token="WARN"))
+            if len(bad) > 2:
+                rows.append(_todo_row(f"{label}: {len(bad) - 2} more checks need a look", "", page, "Open"))
+    if console_is_admin():
+        if load_instance()["agent_enabled"]:
+            pend = sum(1 for p in load_proposals() if p.get("status") == "pending")
+            if pend:
+                rows.append(_todo_row(f"Your AI assistant has {pend} suggestion{'s' if pend != 1 else ''}",
+                                      "Nothing happens until you approve it.", "/agent", "Review"))
+        drift = software_drift(state, desired) if desired else []
+        if drift:
+            links = []
+            for name, lbl, comp, rep, want in drift:
+                aid = COMPONENT_ACTION.get(comp)
+                links.append(f"<li>{html.escape(f'{lbl}: {comp} {rep}, should be {want}')}"
+                             + (f" <a class=driftlink href='/server/{html.escape(name)}#act-{html.escape(aid)}'>"
+                                "Update</a>" if aid in acts and name in act_targets else "") + "</li>")
+            rows.append(_todo_row("Software out of step", f"{len(drift)} piece{'s are' if len(drift) != 1 else ' is'} "
+                                  "not at the version you set for your servers.", "/servers#versions", "Review",
+                                  extra=f"<ul class=driftlist>{''.join(links)}</ul>"))
+        elif not desired and state.get("checker_drift"):
+            rows.append(_todo_row("Your servers check themselves with different versions",
+                                  "Update the health checker so they all report the same way ("
+                                  + ", ".join(state["checker_drift"]) + ").", "/servers#updates", "Review"))
+    return ("<section class=card aria-label='To do'><h2>To do</h2>"
+            + ("".join(rows) or "<p class=quiet>Nothing needs doing.</p>") + "</section>")
+
+
+def first_build_html():
+    """The whole first build on one page: a file, a few details, preview, build. It is what
+    Overview shows until there is a server to show instead."""
+    e = html.escape
+    inst = load_instance()
+    # a box that already runs TAK Server gets ADDED, not built over: the provisioner would
+    # rightly refuse, so the screen offers the right verb up front
+    if os.path.isdir("/opt/tak"):
+        return ("<section class=firstrun aria-label='First server' id=firstrun data-mode=enrol-local>"
+                "<h1>This machine already runs TAK Server</h1>"
+                "<p class=lead>Add it here and this console starts looking after it: its health, its "
+                "handsets, its links and its updates. Nothing is installed or changed.</p>"
+                "<div class=fgrid><div><label class=fld>Server name<input id=fr-fqdn "
+                "placeholder='tak.example.org'></label>"
+                "<span class=hint>Phones connect to this name. Leave it blank if you are not sure.</span></div></div>"
+                "<div class=fr-acts style='margin-top:24px'>"
+                "<button type=button class='btn p big' id=fr-go>Add this server</button>"
+                "<span id=fr-res class=lib-status role=status></span></div>"
+                "<pre id=fr-log class=deplog hidden></pre>"
+                "<p class=alt>Building on another machine? <a href='/deploy'>Use the full set-up</a></p>"
+                f"</section><script>{FIRSTRUN_JS}</script>")
+    lib = [en for en in library_manifest() if en.get("file")]
+    opts = "".join(f"<option value='{e(en['file'])}' data-sha='{e(en.get('sha256', ''))}'>"
+                   f"{e(en['file'])}</option>" for en in lib)
+
+    def field(fid, label, value="", hint="", attrs="", wide=False):
+        return (f"<div{' class=wide' if wide else ''}><label class=fld>{label}<input id={fid} "
+                f"value='{e(value)}' {attrs} required></label>"
+                + (f"<span class=hint>{hint}</span>" if hint else "") + "</div>")
+
+    return (
+        "<section class=firstrun aria-label='First server' id=firstrun>"
+        "<h1>Build your TAK server</h1>"
+        "<p class=lead>It will run on this machine. You need the TAK Server file and a name that "
+        "already points here.</p>"
+        "<div class=fstep><div><h2><b>1</b>TAK Server file</h2></div><div>"
+        + (f"<label class=fld>Already here<select id=fr-lib>{opts}</select></label>"
+           "<span class=hint style='display:block;margin:0 0 14px'>Or choose a different one below.</span>"
+           if lib else "")
+        + "<label class=fld>The .deb you downloaded from tak.gov<input type=file id=fr-file accept=.deb></label>"
+        "<span class=hint id=fr-upstat role=status></span>"
+        "<span class=hint style='display:block'>TAK Server is licensed, so you download it under your own account."
+        "</span></div></div>"
+        "<div class=fstep><div><h2><b>2</b>About this server</h2>"
+        "<p class=n>Your details go on its certificate.</p></div><div class=fgrid>"
+        + field("fr-fqdn", "Server name", hint="Phones connect to this name. We check it as soon as you type it.",
+                attrs="placeholder='tak.example.org' autocapitalize=none spellcheck=false", wide=True)
+        + field("fr-org", "Organisation", inst["org"], attrs="placeholder='e.g. Acme Defence'")
+        + field("fr-orgunit", "Unit or team", inst["org_unit"], attrs="placeholder='e.g. Operations'")
+        + field("fr-city", "Town or city", inst["city"], attrs="placeholder='e.g. Andover'")
+        + field("fr-state", "County", inst["state"], attrs="placeholder='e.g. Hampshire'")
+        + field("fr-country", "Country code", inst["country"], attrs="maxlength=2 placeholder='GB'")
+        + field("fr-email", "Email", hint="For certificate expiry notices.",
+                attrs="type=email placeholder='ops@example.org'")
+        + "</div></div>"
+        "<div class=fopt><span><b>Add handsets now</b> (optional). You can also do this later.</span>"
+        "<button type=button class=lnk id=fr-addcred>Add a handset</button></div>"
+        "<div class=fbody><div id=fr-creds></div>"
+        + ("" if auth_configured() else
+           "<label class=fld id=fr-passwrap hidden>Operator password"
+           "<input type=password id=fr-pass autocomplete=current-password>"
+           "<span class=hint>This console runs open, so adding a handset asks for the operator "
+           "password.</span></label>")
+        + "</div>"
+        "<div class=fopt><span><b>Certificate password</b> (optional). We make a strong one for you.</span>"
+        "<button type=button class=lnk id=fr-setown aria-controls=fr-capwrap aria-expanded=false>Set my own</button></div>"
+        "<div class=fbody id=fr-capwrap hidden><label class=fld>Certificate password"
+        "<input id=fr-capass type=password maxlength=64 autocomplete=new-password></label>"
+        "<span class=hint>8 to 64 letters, digits and . _ ! - . You type it into a device when you import a "
+        "certificate by hand. Leave it blank for anything real.</span></div>"
+        "<div class=fr-acts><button type=button class='btn p big' id=fr-go disabled>Build server</button>"
+        "<button type=button class='btn big' id=fr-dry disabled>Preview without changing anything</button>"
+        "<span class=hint>Takes 20 to 30 minutes.</span>"
+        "<span id=fr-res class=lib-status role=status></span></div>"
+        "<pre id=fr-log class=deplog hidden></pre>"
+        "<p class=alt>Building on another machine, or already have a TAK server? "
+        "<a href='/deploy'>Use the full set-up</a></p></section>"
+        f"<script>{FIRSTRUN_JS}</script>")
+
+
 def render_estate(state):
-    """The fleet view and the pitch screen: verdict, tiles, drift, baseline."""
+    """Overview: what needs doing, then the servers. With no server it is the first build."""
     e = html.escape
     age = age_seconds(state.get("generated_at", ""))
     stale = age is None or age > STALE_AFTER
-    ev = state.get("estate_result", "UNKNOWN")
-    history = load_history()
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     act_targets = set((cfg or {}).get("targets", {}).keys())
     desired = load_desired()
-    drift_sw = software_drift(state, desired) if desired else []
     targets = state.get("targets", [])
-
-    # 1.26.0: an enrolled box the wizard has not yet built - reachable, failing, and
-    # with no takserver in its software inventory - is AWAITING BUILD, not FAIL. The
-    # checker is rightly honest about an empty box; the estate page should not scream
-    # about a server that does not exist yet, nor let it drag the estate verdict red.
-    awaiting = {t.get("name") for t in targets if tile_awaiting(t)}
-    band_note = ""
-    if awaiting:
-        rest = [t.get("result", "UNKNOWN") for t in targets if t.get("name") not in awaiting]
-        if any(r in ("FAIL", "UNREACHABLE") for r in rest):
-            ev = "FAIL"
-        elif "WARN" in rest:
-            ev = "WARN"
-        elif rest:
-            ev = "OK"
-        band_note = ""
 
     doc = page_head(load_instance()["product_name"])
     doc.append(header_html(state, ev, age, "estate"))
-    doc.append(f"<div class='vband {e(ev)}'><span class=vdot></span>"
-               f"{e(estate_summary(state, ev, stale, age) + band_note)}</div>")
-    # the empty estate renders the first-run BUILD FORM; live-refresh swapping innerHTML
-    # would silently strip its handlers (inserted <script> does not execute). A form is
-    # not a monitor: only a populated estate refreshes itself.
+    # The empty estate renders the first build form; swapping innerHTML under it would strip
+    # its handlers (an inserted <script> does not run). A form is not a monitor: only a
+    # populated estate refreshes itself.
     doc.append("<main id=main class=wrap" + (" data-live=1" if targets else "") + ">")
     if AUTH_OPEN_MODE and not auth_configured() and console_is_admin():
-        doc.append("<div class='banner drift'><b>Running open by choice.</b><span> "
-                   "VANTAGE_CONSOLE_AUTH=open is set and no password exists; anyone who "
-                   "can reach this console can use it. Set a password under Customize "
-                   "to close it.</span></div>")
-    # a refresh mid-build must never lose the operator: if a setup job is running,
-    # say so and point back at the page that reattaches to its stream
-    lj = setup_last_job()
-    if lj and lj.get("status") == "running":
-        doc.append("<div class='banner drift'><b>A server build is running"
-                   + (f" on {e(lj.get('target', ''))}" if lj.get("target") else "")
-                   + ".</b><span> It carries on whatever this page does - a full build "
-                   "takes 20 to 30 minutes. <a href='/deploy'>Watch its progress</a>."
-                   "</span></div>")
-    # An empty estate's Overview IS the first-run screen: the whole first build happens
-    # right here - upload, the few details that matter, dry run, live run - and the
-    # section is gone the moment anything is enrolled.
-    if not targets and console_is_admin():
-        inst_fr = load_instance()
-        # a box that already runs TAK Server gets ENROLLED, not built over - the
-        # provisioner would rightly refuse, so the screen offers the right verb up front
-        local_tak = os.path.isdir("/opt/tak")
-        lib = [en for en in library_manifest() if en.get("file")]
-        libopts = "".join(
-            f"<option value='{e(en['file'])}' data-sha='{e(en.get('sha256', ''))}'>"
-            f"{e(en['file'])}</option>" for en in lib)
-        if local_tak:
-            doc.append(
-                "<section class=firstrun aria-label='First server' id=firstrun "
-                "data-mode=enrol-local>"
-                "<h2 class=title>TAK Server is already running on this box</h2>"
-                "<p class=doct>Enrol it, and this console starts monitoring and managing "
-                "it - health, credentials, federation, upgrades. Nothing is installed or "
-                "changed by enrolment.</p>"
-                "<label class=fl style='max-width:380px'>Public name (FQDN)"
-                f"<input id=fr-fqdn placeholder='tak.example.org'>"
-                "<span class=hint>the name devices connect to; leave blank if unsure</span>"
-                "</label>"
-                "<div class=fr-acts>"
-                "<button type=button class='a-go confirm' id=fr-go>Enrol this box</button>"
-                "<span id=fr-res class=lib-status role=status></span>"
-                "<a class=fr-alt href='/deploy'>or the full wizard: another box, or a "
-                "fresh build</a></div>"
-                "<pre id=fr-log class=deplog hidden></pre>"
-                "</section>"
-                f"<script>{FIRSTRUN_JS}</script>")
-        else:
-            doc.append(
-            "<section class=firstrun aria-label='First server' id=firstrun>"
-            "<h2 class=title>No servers yet</h2>"
-            "<p class=doct>Your first TAK server, right here on this box. TAK software is "
-            "licensed, so the release always enters as your deliberate upload; the console "
-            "never fetches or bundles it.</p>"
-            "<p class=doct>When you press Install, the console works through nine stages: "
-            "it secures the operating system, installs the foundations (Java, a database, "
-            "a web server), installs TAK Server, builds its certificate authority, gets a "
-            "trusted TLS certificate for your public name, and starts it up. Each stage "
-            "narrates itself below as it runs; the whole build usually takes 20 to 30 "
-            "minutes, most of it in the first and last stages.</p>"
-            "<div class=fr-grid>"
-            "<div class=fr-col><span class=wz-comp-t>1 · The TAK Server release</span>"
-            + (f"<label class=fl>Already uploaded<select id=fr-lib>{libopts}</select>"
-               "<span class=hint>or upload a different one below</span></label>" if lib else "")
-            + "<label class=fl>Upload the .deb from tak.gov"
-            "<input type=file id=fr-file accept=.deb>"
-            "<span class=hint id=fr-upstat>nothing uploaded yet</span></label></div>"
-            "<div class=fr-col><span class=wz-comp-t>2 · This server's identity</span>"
-            f"<label class=fl>Public name (FQDN)<input id=fr-fqdn placeholder='tak.example.org' "
-            "required><span class=hint>devices connect to this name; it becomes the "
-            "certificate. It must already point at this box.</span></label>"
-            f"<label class=fl>Certificate email<input id=fr-email type=email "
-            "placeholder='ops@example.org' required>"
-            "<span class=hint>Let's Encrypt expiry notices</span></label>"
-            f"<label class=fl>Organisation<input id=fr-org value='{e(inst_fr['org'])}' "
-            "placeholder='e.g. Acme Defence' required></label>"
-            "<div class=fr-pair>"
-            f"<label class=fl>Org unit<input id=fr-orgunit value='{e(inst_fr['org_unit'])}' "
-            "placeholder='e.g. Operations' required></label>"
-            f"<label class=fl>Country<input id=fr-country value='{e(inst_fr['country'])}' "
-            "maxlength=2 placeholder='GB' required></label></div>"
-            "<div class=fr-pair>"
-            f"<label class=fl>State / county<input id=fr-state value='{e(inst_fr['state'])}' "
-            "placeholder='e.g. Hampshire' required></label>"
-            f"<label class=fl>City<input id=fr-city value='{e(inst_fr['city'])}' "
-            "placeholder='e.g. Andover' required></label>"
-            "<label class=fl>Certificate password (optional)"
-            "<input id=fr-capass type=password maxlength=64 autocomplete=off "
-            "placeholder='blank = strong generated one'>"
-            "<span class=hint>typed into devices when importing certificates. A simple "
-            "one is fine for an experimental build; leave blank for anything real.</span>"
-            "</label></div></div>"
-            "<div class=fr-devices><span class=wz-comp-t>3 · First devices (optional)</span>"
-            "<span class=hint>Named here, their enrolment QR codes are minted the moment "
-            "the build finishes - scan and you are on the map. You can always add more "
-            "later from the server's page.</span>"
-            "<div id=fr-creds></div>"
-            "<button type=button class=cred-refresh id=fr-addcred>+ Add a handset</button>"
-            + ("" if auth_configured() else
-               "<label class=fl id=fr-passwrap hidden>Operator password"
-               "<input type=password id=fr-pass autocomplete=current-password>"
-               "<span class=hint>this console runs open, so minting credentials asks "
-               "for the operator password</span>"
-               "</label>") + "</div>"
-            "<div class=fr-acts>"
-            "<button type=button class='a-go confirm' id=fr-go disabled>"
-            "Install TAK Server</button>"
-            "<button type=button class=fr-dry id=fr-dry disabled>preview first "
-            "(dry run)</button>"
-            "<span id=fr-res class=lib-status role=status></span>"
-            "<a class=fr-alt href='/deploy'>or the full wizard: another box, or enrol a "
-            "server you already run</a></div>"
-            "<pre id=fr-log class=deplog hidden></pre>"
-            "</section>"
-            f"<script>{FIRSTRUN_JS}</script>")
-    doc.append(stale_banner(age, stale))
-
-
-    # tile decorations: which box runs THIS console (admin), and what services each box
-    # carries - tiny icons from the health inventory, each with a hover tooltip. Only what
-    # the inventory can prove; a box running a deployed-edition console is not detectable
-    # from here, so no false "client" badges.
-    _chost = str(state.get("console_host") or "")
-    doc.append("<h2 class=sec-eye>Boxes</h2>")
-    # Overview shows what Operations shows. The two pages are different routes to the
-    # same boxes, so a box that offers one-click Logs on one page and nothing on the
-    # other teaches the operator to distrust the thinner one. One renderer, one set of
-    # affordances, both pages.
-    doc.append(server_board_html(state, history=history, desired=desired,
-                                 cfg=cfg, quick=True))
-    if drift_sw:
-        items = []
-        for name, lbl, comp, rep, want in drift_sw:
-            aid = COMPONENT_ACTION.get(comp)
-            link = (f" <a class=driftlink href='/server/{e(name)}#act-{e(aid)}'>update</a>"
-                    if aid in acts and name in act_targets else "")
-            items.append(f"{e(lbl)}: {e(comp)} {e(rep)} → {e(want)}{link}")
-        doc.append("<div class='banner drift'><b>Software out of step.</b><span>"
-                   f"{len(drift_sw)} piece{'s' if len(drift_sw) != 1 else ''} of software "
-                   "not at the version set for the estate. " + "; ".join(items) + ". If these are the "
-                   "versions you mean to run, set the baseline below to match.</span></div>")
-    elif not desired:
-        drift = state.get("checker_drift") or []
-        if drift:
-            doc.append("<div class='banner drift'><b>Health checkers out of step.</b><span>Boxes are on "
-                       f"different health checker versions ({e(', '.join(drift))}). Push the "
-                       "latest to all boxes.</span></div>")
-
-    # the key: name every marker the tiles above actually carry, because a hover tooltip
-    # is easy to miss. Only the services present somewhere in the estate, plus the admin
-    # marker when a box here runs this console.
-    present = []
-    for nm in _SVC_ICONS:
-        if any(s.get("name") == nm for t in targets for s in software_rows(t)):
-            present.append(nm)
-    key_bits = []
-    if any(tile_is_admin_box(t, _chost) for t in targets):
-        key_bits.append("<span class=ki><span class=chip-admin>admin</span>"
-                        "runs this console</span>")
-    for nm in present:
-        lbl, svg = _SVC_ICONS[nm]
-        key_bits.append(f"<span class=ki><span class=svc>{svg}</span>{e(lbl)}</span>")
-    if key_bits:
-        doc.append("<div class=svc-key><span class=kk>Key</span>"
-                   + "".join(key_bits) + "</div>")
+        doc.append("<div class='banner drift'><b>Anyone who can reach this console can use it.</b><span> "
+                   "It was started with VANTAGE_CONSOLE_AUTH=open and has no password. Set one under "
+                   "<a href='/settings'>Settings</a> to close it.</span></div>")
+    if targets:
+        doc.append("<h1 class=sr-only>Overview</h1>")
+        doc.append(stale_banner(age, stale))
+        doc.append(todo_html(state, desired, acts, act_targets))
+        doc.append("<section class=card aria-label='Your servers'><h2>Your servers</h2>")
+        doc.append(f"<p class=estline>{e(estate_summary(state, ev, stale, age))}</p>")
+        doc.append(server_board_html(state, history=load_history(), desired=desired, cfg=cfg, quick=True))
+        doc.append("</section>")
+    elif console_is_admin():
+        lj = setup_last_job()
+        if lj and lj.get("status") == "running":
+            doc.append("<div class='banner drift'><b>A server build is running"
+                       + (f" on {e(lj.get('target', ''))}" if lj.get("target") else "")
+                       + ".</b><span> It carries on whatever this page does. A full build "
+                       "takes 20 to 30 minutes. <a href='/deploy'>Watch its progress</a>.</span></div>")
+        doc.append(first_build_html())
+    else:
+        doc.append("<h1 class=title>Overview</h1>" + stale_banner(age, stale))
 
     # servers seen through peers: the rest of the estate, read-only, honestly labelled
-    _pcache = _load_json_list(PEERS_CACHE)
-    if _pcache:
-        doc.append("<h2 class=sec-eye>Via peer consoles</h2><div class=board>")
-        for pc in _pcache:
-            snap = pc.get("snapshot") or {}
-            for t in snap.get("servers", []):
-                res = t.get("result", "UNKNOWN")
-                doc.append(
-                    f"<div class='tile {e(res)} peer-tile'><div class=t1>"
-                    f"<div><div class=nm>{e(t.get('label') or t.get('name', '?'))}</div>"
-                    f"<div class=sub>{e(t.get('fqdn') or '')}</div></div>"
-                    f"<span class='chip c-{e(res)}'>{e(res)}</span></div>"
-                    f"<div class=counts><span>managed by <b>{e(pc.get('name', '?'))}</b>"
-                    f" · seen {e(str(pc.get('pulled', ''))[11:16])}Z</span></div></div>")
-        doc.append("</div>")
-
-    # Software baseline (editable): the versions drift is judged against. Shown whenever
-    # the estate has boxes, so one with no baseline can create one; "Take current
-    # inventory" adopts what is installed now - the one-click fix when a new release makes
-    # an old baseline read backwards (a box AHEAD of the baseline still shows as drift).
-    if targets and console_is_admin():
-        KNOWN_COMPONENTS = ("tak-health", "takserver", "cloudtak", "mediamtx")
-        base = desired or {}
-        inv_now = {}
-        for comp in KNOWN_COMPONENTS:
-            seen = {}
-            for t in targets:
-                row = next((s for s in software_rows(t) if s.get("name") == comp), None)
-                v = ((row or {}).get("version") or "").strip()
-                if v:
-                    seen[v] = seen.get(v, 0) + 1
-            if seen:
-                inv_now[comp] = max(seen, key=seen.get)
-        doc.append("<h2 class=sec-eye>Software baseline</h2>")
-        doc.append("<form class=baseline-form data-inv='" + e(json.dumps(inv_now)) + "'>")
-        # just the target baseline now: each box is judged against it inside its own tile
-        # (expand a tile above to see that box's versions against these targets)
-        doc.append("<div class=tablewrap><table class='dtable baseline-only'><tr>"
-                   "<th scope=col>Component</th><th scope=col>Baseline (target)</th></tr>")
-        for comp in KNOWN_COMPONENTS:
-            want = base.get(comp, "")
-            doc.append(f"<tr><th scope=row>{e(comp)}</th>"
-                       f"<td><input class=bl-inp name='{e(comp)}' value=\"{e(want)}\" "
-                       "placeholder='unset' spellcheck=false autocomplete=off></td></tr>")
-        doc.append("</table></div>")
-        doc.append("<div class=baseline-actions>"
-                   "<button type=button class='cred-refresh bl-adopt'>Take current inventory as baseline</button>"
-                   "<button type=submit class='a-go bl-save'>Save baseline</button>"
-                   "<span class=bl-msg role=status></span></div>")
-        doc.append("<div class=meta style='margin-top:8px'>The baseline is "
-                   "<code>/etc/vantage-console/desired.json</code>, root-owned. Each box is judged "
-                   "against these targets inside its own tile above (expand a tile): on-baseline "
-                   "reads green, a drift reads amber. Leave a field blank to stop judging that "
-                   "component. When a new release lands, <b>Take current inventory</b> then "
-                   "<b>Save</b> adopts what is installed now.</div>")
-        doc.append(f"<script>{BASELINE_JS}</script>")
-
+    peers = [(pc, t) for pc in _load_json_list(PEERS_CACHE)
+             for t in (pc.get("snapshot") or {}).get("servers", [])]
+    if peers:
+        doc.append("<section class=card><h2>Seen through other consoles</h2>")
+        for pc, t in peers:
+            tok = t.get("result", "UNKNOWN")
+            doc.append(f"<div class=lrow><span class='stw {e(tok)}'><i></i>{e(VERDICT_WORDS.get(tok, tok))}</span>"
+                       f"<div class=m><b>{e(t.get('label') or t.get('name', '?'))}</b>"
+                       f"<p>{e(t.get('fqdn') or '')} Managed by {e(pc.get('name', '?'))}, last seen "
+                       f"{local_time(pc.get('pulled', ''))}.</p></div></div>")
+        doc.append("</section>")
     doc.append(footer_html(state, acts))
     return "".join(doc)
+
+
+def local_time(ts):
+    """A UTC timestamp the browser rewrites in the reader's own time zone. Without scripts it
+    reads as UTC and says so."""
+    ts = str(ts or "")
+    return f"<time class=lt datetime='{html.escape(ts)}'>{html.escape(ts[:16].replace('T', ' '))} UTC</time>"
+
+
+def baseline_html(state, desired):
+    """The versions drift is judged against. Shown whenever there are servers, so an estate
+    without them can set them; 'Use what is installed now' is the one-press fix when a new
+    release makes an old set read backwards."""
+    e = html.escape
+    known = (("tak-health", "Health checker"), ("takserver", "TAK Server"),
+             ("cloudtak", "CloudTAK"), ("mediamtx", "MediaMTX"))
+    base, now = desired or {}, {}
+    for comp, _l in known:
+        seen = {}
+        for t in state.get("targets", []):
+            row = next((s for s in software_rows(t) if s.get("name") == comp), None)
+            v = ((row or {}).get("version") or "").strip()
+            if v:
+                seen[v] = seen.get(v, 0) + 1
+        if seen:
+            now[comp] = max(seen, key=seen.get)
+    return ("<section class=card id=versions aria-label='Software baseline'><h2>Versions your servers should run</h2>"
+            "<p class=estline>Set a version and Overview tells you when a server is on a different one. "
+            "Leave a line blank to stop checking it.</p>"
+            f"<form class=baseline-form data-inv='{e(json.dumps(now))}'><div class=fgrid>"
+            + "".join(f"<label class=fld>{e(lbl)}<input class=bl-inp name='{e(comp)}' value=\"{e(base.get(comp, ''))}\" "
+                      "placeholder='not checked' spellcheck=false autocomplete=off></label>" for comp, lbl in known)
+            + "</div><div class=baseline-actions>"
+            "<button type=submit class='btn p bl-save'>Save versions</button>"
+            "<button type=button class='btn bl-adopt'>Use what is installed now</button>"
+            "<span class=bl-msg role=status></span></div></form>"
+            f"<script>{BASELINE_JS}</script></section>")
 
 
 # ---------- bulk enrolment: QR sheet (PDF) + cert bundle (ZIP), pure stdlib ------------
@@ -13008,6 +13818,34 @@ CREDENTIALS_JS = """
 """
 
 
+# The sections of a server's page. The address carries the section, so a link, a reload and the
+# Back button all land where they should, and a link to something inside a closed section opens
+# it. Without scripts every section shows, one after another.
+PANEL_JS = r"""
+(function(){
+  var nav=document.querySelector('.subnav[data-panels]'); if(!nav)return;
+  var tabs=nav.querySelectorAll('a'), panels=document.querySelectorAll('.spanel');
+  function show(k){
+    panels.forEach(function(p){p.classList.toggle('on',p.getAttribute('data-panel')===k);});
+    tabs.forEach(function(a){var on=a.getAttribute('href')==='#'+k;a.classList.toggle('on',on);
+      if(on)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});
+  }
+  window.showPanelFor=function(el){var p=el.closest('.spanel');if(p)show(p.getAttribute('data-panel'));};
+  function fromHash(){
+    var h=decodeURIComponent(location.hash.slice(1)); if(!h){show('health');return;}
+    if(nav.querySelector('a[href="#'+(window.CSS&&CSS.escape?CSS.escape(h):h)+'"]')){show(h);return;}
+    var el=document.getElementById(h); if(!el)return;
+    window.showPanelFor(el);
+    if(h.indexOf('act-')!==0)el.scrollIntoView({block:'start'});
+  }
+  tabs.forEach(function(a){a.addEventListener('click',function(ev){ev.preventDefault();
+    history.pushState(null,'',a.getAttribute('href'));fromHash();});});
+  window.addEventListener('hashchange',fromHash);window.addEventListener('popstate',fromHash);
+  fromHash();
+})();
+"""
+
+
 def render_server(state, name):
     """One box, whole story: health, history, inventory vs baseline, and its actions
     pre-bound so nothing on this page asks which box you mean."""
@@ -13028,29 +13866,33 @@ def render_server(state, name):
 
     off_marked = bool(t.get("expected_offline"))
     awaiting = tile_awaiting(t)
-    res_word = "TURNED OFF" if (res == "OFFLINE" and off_marked) else ("AWAITING BUILD" if awaiting else VERDICT_WORDS.get(res, res))
-    doc = page_head(f"{label} — " + load_instance()["product_name"])
-    doc.append(header_html(state, "BUILD" if awaiting else res, age, f"server:{name}", crumb=e(label),
-                           word=res_word))
-    line = (f"{label}: {res_word}. Health checker {t.get('checker_version') or '?'}. "
-            f"Checked {human_age(age_seconds(t.get('checked_at', '')))}.")
-    doc.append(f"<div class='vband {e(res)}'><span class=vdot></span>{e(line)}</div>")
+    sky, say = headline({"targets": [t], "generated_at": state.get("generated_at", "")})
+    if sky == "ok":
+        say = f"{label} is working"
+    elif res == "OFFLINE" and off_marked:
+        say = f"{label} is turned off"
+    doc = page_head(f"{label}, " + load_instance()["product_name"])
+    doc.append(header_html(state, res, age, f"server:{name}", say=say, sky=sky))
     doc.append("<main id=main class=wrap>")
+    can_add = ("enrol-device" in acts and name in act_targets and not awaiting
+               and res not in ("UNREACHABLE", "OFFLINE"))
+    where = str(t.get("fqdn") or "")
+    doc.append(page_top(label, f"{e(where) + '. ' if where else ''}Checked "
+                        f"{e(human_age(age_seconds(t.get('checked_at', ''))))}.",
+                        server_jump(state, name)
+                        + ("<a class='btn p' href='#act-enrol-device'>Add a handset</a>" if can_add else "")))
     doc.append(stale_banner(age, stale))
-    if awaiting:
-        doc.append("<div class='banner drift'><b>Not built yet.</b><span>This box is enrolled and answering, "
-                   "and TAK Server is not installed on it. The checks below are what an unbuilt box looks "
-                   "like, not faults. Build it from <a href='/deploy'>Deploy</a>; it takes its place in the "
-                   "estate when the build finishes.</span></div>")
     if res == "UNREACHABLE" and not t.get("reachable"):
         seen_u = last_seen(history, name)
         ago_u = human_age(age_seconds(seen_u)) if seen_u else "not in recent history"
         doc.append("<div class='banner stale'><b>Cannot be reached.</b><span>This console could not reach "
                    f"{e(label)} on its last poll; it last answered {e(ago_u)}. If the box is in store, mark it "
-                   "turned off under <a href='#housekeeping'>Housekeeping</a> and it stops counting as a fault. "
+                   "turned off under <a href='#housekeeping'>Manage</a> and it stops counting as a fault. "
                    "If it should be on, check its power and its network; it is read again on the next poll."
                    + (f" <details class=sync-support><summary>Details for support</summary><code>{e(t['error'])}</code></details>" if t.get("error") else "")
                    + "</span></div>")
+    page = doc
+    panel = {k: [] for k in ("health", "handsets", "software", "security", "manage")}
     newest = max((v for v in (state.get("checker_versions") or []) if v), key=_vtuple, default=None)
     mine = t.get("checker_version")
     if newest and mine and _vtuple(mine) < _vtuple(newest):
@@ -13058,12 +13900,12 @@ def render_server(state, name):
                    f"health checker {e(mine)}; the estate runs {e(newest)}. Some checks below are older, and some "
                    "newer checks are missing, so treat this page as an incomplete picture. "
                    + ("<a href='#act-push-checker'>Update the health checker</a>: about thirty seconds, no outage."
-                      if "push-checker" in acts and name in act_targets else "Update the health checker from Operations.")
+                      if "push-checker" in acts and name in act_targets else "Update the health checker from Servers.")
                    + "</span></div>")
     if t.get("unconfirmed"):
         doc.append("<div class='banner drift'><b>One check failed. Waiting for the next one.</b><span>"
                    "A single failed check is often nothing: a box on the public internet can stop answering "
-                   "for a moment while it is being scanned. The console holds the estate's verdict until the "
+                   "for a moment while it is being scanned. The console waits until the "
                    "next check confirms it, because a real fault fails that one too. Nothing to do until then."
                    "</span></div>")
     if t.get("error") and res != "UNREACHABLE":
@@ -13075,42 +13917,76 @@ def render_server(state, name):
         doc.append(f"<div class='banner drift'><b>Turned off.</b><span>{e(ago)}"
                    + (f" {e(t['note'])}." if t.get("note") and not seen else "") + "</span></div>")
 
+    doc = panel["health"]
     flip = changed_since_last(history, name)
-    meta = (f"{t.get('fqdn') or t.get('profile') or ''} &middot; profile "
-            f"{t.get('profile') or '?'} &middot; last check took {t.get('elapsed_s', '?')}s"
-            + (f" &middot; {flip}" if flip else ""))
-    doc.append(f"<div class=meta style='margin-top:14px'>{meta}</div>")
-
-    strip = uptime_strip(history, name, 48)
-    if strip:
-        doc.append(f"<h2 class=sec-eye>Recent polls</h2>{strip}"
-                   "<div class=striplab><span>older</span><span>now</span></div>")
-
     bad = [c for c in checks if c.get("status") in ("FAIL", "WARN")]
-    if bad:
-        bad.sort(key=lambda c: 0 if c.get("status") == "FAIL" else 1)
-        doc.append("<h2 class=sec-eye>" + ("Expected until the box is built" if awaiting else "Needs attention")
-                   + "</h2><div class=rows>")
-        cert_expired = any((c.get("category") or "") == "cert" and c.get("status") == "FAIL"
-                           and "expired" in str(c.get("detail") or "") for c in bad)
-        for c in bad:
-            fix = ""
-            rec = recovery_for(c)
-            if rec and cert_expired and rec[0] == "restart-service":
-                # a restart will not hold while the certificate the service presents has expired;
-                # the only proposal on the page must not be the one that cannot work (review A1)
-                rec = None
-                fix = "<div class=hint style='margin-top:4px'>Renew the expired certificate first (Certificates below); a restart alone will not hold.</div>"
-            if rec and name in act_targets:
-                aid, ins = rec
-                if aid in acts and action_applies(aid, t):
-                    attrs = " ".join(f"data-fix-{k}='{e(str(v))}'" for k, v in ins.items())
-                    fix = (f"<a class=fixlink href='#act-{e(aid)}' data-fix-action='{e(aid)}' {attrs}>"
-                           f"Propose fix<span class=sr-only>: {e(ACTIONS[aid]['label'])}</span></a>")
-            doc.append(f"<div class='row {e(c['status'])}'><span class=st>{e(c['status'])}</span>"
-                       f"<span class=nm>{e(c.get('category', ''))} &rsaquo; {e(c.get('name', ''))}</span>"
-                       f"<span class=dt>{e(c.get('detail', ''))}{fix}</span></div>")
-        doc.append("</div>")
+    bad.sort(key=lambda c: 0 if c.get("status") == "FAIL" else 1)
+    raw_rows = []
+    cert_expired = any((c.get("category") or "") == "cert" and c.get("status") == "FAIL"
+                       and "expired" in str(c.get("detail") or "") for c in bad)
+    for c in bad:
+        title, hurts, todo = plain_problem(c)
+        fix = ""
+        rec = recovery_for(c)
+        if cert_expired and ((rec and rec[0] == "restart-service")
+                             or ((c.get("category") or "") == "service" and c.get("status") == "FAIL")):
+            # a restart will not hold while the certificate the service presents has expired;
+            # the only proposal on the page must not be the one that cannot work (review A1)
+            rec = None
+            todo += "<p>Renew the expired certificate first. A restart alone will not hold.</p>"
+        if rec and name in act_targets:
+            aid, ins = rec
+            if aid in acts and action_applies(aid, t):
+                attrs = " ".join(f"data-fix-{k}='{e(str(v))}'" for k, v in ins.items())
+                fix = (f"<div class=acts><a class='btn fixlink' href='#act-{e(aid)}' data-fix-action='{e(aid)}' "
+                       f"{attrs}>Propose fix<span class=sr-only>: {e(ACTIONS[aid]['label'])}</span></a></div>")
+        raw_rows.append(f"<div class='lrow prob {e(c['status'])}'>"
+                        f"<span class='stw {e(c['status'])}'><i></i>{'Fault' if c['status'] == 'FAIL' else 'Needs a look'}</span>"
+                        f"<div class=m><b>{e(title)}</b>" + (f"<p>{e(hurts)}</p>" if hurts else "")
+                        + f"<p class=rawck>{e(c.get('category', ''))} &rsaquo; {e(c.get('name', ''))}: {e(c.get('detail', ''))}</p>"
+                        + (f"<details class=more><summary>See what to do</summary>{todo}</details>" if todo else "")
+                        + f"</div>{fix}</div>")
+    fine = [c for c in checks if c.get("status") == "OK"]
+    facts = [f for f in (plain_fact(c) for c in fine) if f]
+    rows_all = ""
+    if checks:
+        cats = {}
+        for c in checks:
+            cats.setdefault(c.get("category", "other"), []).append(c)
+        rows_all = f"<details class=more><summary>Show all {len(checks)} checks</summary>"
+        for cat in sorted(cats):
+            rows_all += f"<div class=cat>{e(cat)}</div>"
+            for c in cats[cat]:
+                val = (f"{c['value']} {e(c.get('unit', ''))}"
+                       if isinstance(c.get('value'), (int, float)) else "")
+                rows_all += (f"<div class=checkrow><span class='d {e(c.get('status', ''))}'></span>"
+                             f"<span class=cn><span class=sr-only>{e(c.get('status', ''))} </span>"
+                             f"{e(c.get('name', ''))}</span>"
+                             f"<span class=cd>{e(c.get('detail', '') or val)}</span></div>")
+        rows_all += "</details>"
+    facts_html = ("<dl class=facts>" + "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in facts)
+                  + "</dl>") if facts else ""
+    if awaiting:
+        osv = next((str(x.get("version") or "") for x in software_rows(t) if x.get("name") == "os"), "")
+        if osv:
+            facts_html = facts_html.replace("<dl class=facts>", f"<dl class=facts><div><dt>System</dt><dd>{e(osv)}</dd></div>")
+        doc.append("<section class='card buildcard'><h2>Build a TAK server on this box</h2>"
+                   "<p>The box is connected and answering. It needs a TAK Server file from tak.gov and a few "
+                   "details. The build takes 20 to 30 minutes.</p>"
+                   + (f"<a class='btn p big' href='{e(build_href(t))}'>Build this server</a>" if console_is_admin() else "")
+                   + "</section><section class=card><h2>What we know about it</h2>" + facts_html
+                   + f"<details class=more><summary>{len(bad)} checks start once the server is built. Show them</summary>"
+                   "<p class=meta>Expected until the box is built. These are not faults.</p>"
+                   + "".join(f"<div class=checkrow><span class='d SKIP'></span><span class=cn>{e(c.get('name', ''))}</span>"
+                             f"<span class=cd>{e(c.get('detail', ''))}</span></div>" for c in bad)
+                   + "</details></section>")
+    else:
+        if raw_rows:
+            doc.append("<section class=card aria-label='Needs attention'><h2>Needs attention</h2>"
+                       + "".join(raw_rows) + "</section>")
+        if checks:
+            head = (f"{len(fine)} other checks are fine" if bad else f"All {len(fine)} checks are fine")
+            doc.append(f"<section class=card><h2>{head}</h2>{facts_html}{rows_all}</section>")
 
     keys = sorted({f"{c.get('category', '')}/{c.get('name', '')}" for c in checks
                    if isinstance(c.get('value'), (int, float))})
@@ -13131,14 +14007,21 @@ def render_server(state, name):
         mcards.append(f"<div class=metric><div class=ml>{e(k.split('/', 1)[-1])}</div>"
                       f"<div class=mv>{e(str(cur))}<u>{e(unit_of.get(k, ''))}</u>{ar}</div>"
                       f"{sparkline(vals)}</div>")
-    if mcards:
-        doc.append(f"<h2 class=sec-eye>Metrics</h2><div class=metrics>{''.join(mcards)}</div>")
+    strip = uptime_strip(history, name, 48)
+    if (strip or mcards or checks) and not awaiting:
+        doc.append("<details class='card fold'><summary>How it has been</summary>"
+                   + (f"{strip}<div class=striplab><span>older</span><span>now</span></div>" if strip else "")
+                   + (f"<div class=metrics>{''.join(mcards)}</div>" if mcards else "")
+                   + f"<p class=meta>{'Last change: ' + e(flip) + '. ' if flip else ''}Profile {e(str(t.get('profile') or '?'))}. "
+                   f"Health checker {e(str(t.get('checker_version') or '?'))}. The last check took "
+                   f"{e(str(t.get('elapsed_s', '?')))} seconds.</p></details>")
 
     unreachable = res == "UNREACHABLE" and not t.get("reachable")
     if unreachable:
-        doc.append("<h2 class=sec-eye>What the console last saw</h2><p class=meta>Everything below is from "
+        page.append("<p class=meta><b>What the console last saw.</b> Everything below is from "
                    "the last time this box answered, not from now. Presses that need the box are folded "
                    "until it is back.</p>")
+    doc = panel["software"]
     software = software_rows(t)
     if software:
         doc.append("<h2 class=sec-eye>Software</h2><div class=swlist>")
@@ -13245,7 +14128,7 @@ def render_server(state, name):
         elif comp == "takserver":
             cards.append(f"<div class=mod><div class=mod-h><b>{e(clabel)}</b>"
                          "<span class='mod-b abs'>not installed</span></div>"
-                         "<div class=mod-d>installed by the <a href='/deploy'>Deploy wizard</a>, "
+                         "<div class=mod-d>installed when you <a href='/deploy'>build the server</a>, "
                          "never from here</div></div>")
         else:
             inst = ""
@@ -13283,7 +14166,7 @@ def render_server(state, name):
             if not inst and "provision-server" in acts and name in act_targets \
                and sw_by.get("takserver"):
                 inst = ("<div class=meta>To install modules, give this box its public "
-                        "DNS name first - the rename control at the top of this page.</div>")
+                        "DNS name first - the setting is under Manage.</div>")
             cards.append(f"<div class=mod><div class=mod-h><b>{e(clabel)}</b>"
                          "<span class='mod-b abs'>not installed</span></div>"
                          f"<div class=mod-d>{e(cdesc)}</div>{inst}</div>")
@@ -13337,6 +14220,7 @@ def render_server(state, name):
 
     # 1.34.0 Security posture: read the box's hardening and firewall state, and act on it.
     # The plan reads are live (read-only, safe); apply/revert are gated action forms.
+    doc = panel["security"]
     if any(x in acts for x in ("harden-plan", "firewall-plan")) and name in act_targets:
         doc.append(f"<h2 class=sec-eye>Security</h2><div class=secgrid data-box='{e(name)}'>")
         if "harden-plan" in acts:
@@ -13355,36 +14239,18 @@ def render_server(state, name):
     fed = next((c for c in checks if c.get("category") == "federation"), None)
     if fed:
         on = "not enabled" not in (fed.get("detail") or "")
-        doc.append("<h2 class=sec-eye>Federation</h2>"
+        panel["manage"].append("<h2 class=sec-eye>Links to other servers</h2>"
                    f"<div class=swrow style='border-top:0'><span class=sw-n>v2 server</span>"
                    f"<span class=sw-v>{'on · 9001' if on else 'standalone'}</span>"
                    f"<span class=sw-s>{e(fed.get('detail', ''))}</span><span class=sw-a></span></div>")
 
     links = service_links(t)
-    if links:
-        doc.append("<h2 class=sec-eye>Services</h2><div class=links>")
-        for lbl, url, note in links:
-            doc.append(f"<a class=svc href='{e(url)}' target=_blank rel='noopener noreferrer'>"
-                       f"<span class=svc-l>{e(lbl)}</span>"
-                       f"<span class=svc-u>{e(url)}</span>"
-                       f"<span class=svc-n>{e(note)}</span></a>")
-        doc.append("</div>")
-
-    if checks:
-        cats = {}
-        for c in checks:
-            cats.setdefault(c.get("category", "other"), []).append(c)
-        doc.append(f"<details style='margin-top:22px'><summary>All {len(checks)} checks</summary>")
-        for cat in sorted(cats):
-            doc.append(f"<div class=cat>{e(cat)}</div>")
-            for c in cats[cat]:
-                val = (f"{c['value']} {e(c.get('unit', ''))}"
-                       if isinstance(c.get('value'), (int, float)) else "")
-                doc.append(f"<div class=checkrow><span class='d {e(c.get('status', ''))}'></span>"
-                           f"<span class=cn><span class=sr-only>{e(c.get('status', ''))} </span>"
-                           f"{e(c.get('name', ''))}</span>"
-                           f"<span class=cd>{e(c.get('detail', '') or val)}</span></div>")
-        doc.append("</details>")
+    if links and not awaiting:
+        panel["health"].append("<section class=card><h2>Open TAK Server's own pages</h2>" + "".join(
+            f"<div class=lrow><div class=m><b>{e(lbl)}</b><p>{e(url.split('//', 1)[-1])}. "
+            f"{e(note[:1].upper() + note[1:])}.</p></div><div class=acts><a class=btn href='{e(url)}' target=_blank "
+            f"rel='noopener noreferrer'>Open<span class=sr-only> {e(lbl)}</span></a></div></div>"
+            for lbl, url, note in links) + "</section>")
 
     if acts and name in act_targets:
         # the *-plan reads are the Security cards' own machinery, not catalogue buttons
@@ -13392,6 +14258,7 @@ def render_server(state, name):
                 and aid not in ("harden-plan", "firewall-plan")]
         # the page's whole point, promoted: putting a device on the map is not one of
         # twenty catalogue rows, it is THE job
+        doc = panel["handsets"]
         if "enrol-device" in here:
             doc.append("<section class=actions aria-label='Add a handset'><div class=ah>"
                        "<h2 class=title>Add a handset</h2><span class=meta>"
@@ -13425,14 +14292,20 @@ def render_server(state, name):
                 "<span class=bulk-msg role=status></span></div></form>"
                 "<div class=bulk-out aria-live=polite></div></section>")
         cat = [a for a in here if a != "enrol-device" and ACTIONS.get(a, {}).get("catalogue", True)]
-        if cat:
-            doc.append(f"<section class=actions aria-label='Actions on {e(label)}'><div class=ah>"
-                       f"<h2 class=title>Actions on this box</h2><span class=meta>"
-                       "Pre-bound to this box; shown only where the inventory says they "
-                       "apply. Reads run on one click, writes confirm, all are logged."
-                       "</span></div>")
-            doc.append(actions_grouped_html(cat, fixed=name, collapsible=True))
-            doc.append("</section>")
+        # each group of actions sits in the section it belongs to
+        first = True
+        for key, groups, title in (("software", ("software",), "Updates and packages"),
+                                   ("security", ("network",), "Network"),
+                                   ("manage", ("tak", "federation", "box"), "Actions on this box")):
+            grp = [a for a in cat if ACTIONS[a].get("group", "box") in groups]
+            if not grp:
+                continue
+            panel[key].append(f"<section class=actions aria-label='{title}'><div class=ah>"
+                              f"<h2 class=title>{title}</h2><span class=meta>Looking is one press. "
+                              "Anything that changes the box asks first, and everything is logged.</span></div>"
+                              + actions_grouped_html(grp, fixed=name, collapsible=True, script=first)
+                              + "</section>")
+            first = False
 
         # Credentials panel: re-download the device credentials this box has issued. The list is
         # a read (no passphrase); each download returns a secret, so it asks for the passphrase.
@@ -13453,9 +14326,9 @@ def render_server(state, name):
                        "<div class=cred-empty>Listing credentials&hellip;</div></div>"
                        "<div class=cred-view></div></section>")
 
-    doc.append("<h2 class=sec-eye id=housekeeping>Housekeeping</h2>"
-               "<p class=meta>Once-a-deployment controls for this box in the estate: its name, whether it is "
-               "turned off, and removing it. None of these touch the box itself.</p>")
+    doc = panel["manage"]
+    doc.append("<h2 class=sec-eye id=housekeeping>Name and status</h2>"
+               "<p class=meta>How this console shows the box. Neither of these touches the box itself.</p>")
     doc.append(f"<div class=rename-row><form id=renameform data-name='{e(name)}'>"
                f"<label class=fl>Display name<input id=rename-label maxlength=40 "
                f"value='{e(label)}'></label><button class=cred-refresh type=submit>"
@@ -13533,7 +14406,7 @@ f.addEventListener('submit',function(ev){ev.preventDefault();
             "<option value=client>client - watch and operate</option>"
             "<option value=admin>admin - full estate control</option>"
             "</select></label>" + pw
-            + f"<button type=submit class='a-go confirm'>Set role for {e(label)}</button>"
+            + f"<button type=submit class='btn p'>Set role for {e(label)}</button>"
             "<span class='cr-res lib-status' role=status style='margin-left:10px'></span>"
             "</form></div>")
         doc.append(f"<script>{CONSOLE_MODE_JS}</script>")
@@ -13554,9 +14427,9 @@ f.addEventListener('submit',function(ev){ev.preventDefault();
                 "If any box cannot be authorised the promotion stops and nothing on the box "
                 "changes.</p>" + pw2
                 + "<div class=kk-btns style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'>"
-                f"<button type=button class='a-go sabtn confirm' data-op=promote>Make {e(label)} "
+                f"<button type=button class='btn sabtn' data-op=promote>Make {e(label)} "
                 "a standby admin</button>"
-                "<button type=button class='a-go sabtn confirm' data-op=demote>Take it back to "
+                "<button type=button class='btn sabtn' data-op=demote>Take it back to "
                 "client</button></div>"
                 "<span class='sa-res lib-status' role=status style='margin-left:10px'></span>"
                 "<pre class='deplog sa-log'></pre></form></div>")
@@ -13577,10 +14450,10 @@ f.addEventListener('submit',function(ev){ev.preventDefault();
             "to a normal text login. <b>Check</b> reads the current state. A fresh install fetches "
             "packages and can take a minute.</p>" + pw
             + "<div class=kk-btns style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'>"
-            f"<button type=button class='a-go kioskbtn' data-op=status>Check {e(label)}</button>"
-            "<button type=button class='a-go kioskbtn confirm' data-op=install>Install kiosk</button>"
-            "<button type=button class='a-go kioskbtn confirm' data-op=on>Turn on</button>"
-            "<button type=button class='a-go kioskbtn confirm' data-op=off>Turn off</button>"
+            f"<button type=button class='btn kioskbtn' data-op=status>Check {e(label)}</button>"
+            "<button type=button class='btn kioskbtn' data-op=install>Install kiosk</button>"
+            "<button type=button class='btn kioskbtn' data-op=on>Turn on</button>"
+            "<button type=button class='btn kioskbtn' data-op=off>Turn off</button>"
             "</div>"
             "<span class='kk-res lib-status' role=status style='margin-left:10px'></span>"
             "</form></div>")
@@ -13636,6 +14509,25 @@ f.addEventListener('submit',function(ev){ev.preventDefault();
     else{r.textContent=x.j.error||'failed';}
   }).catch(function(){r.textContent='could not reach the console';});
 });})();</script>""")
+    doc = page
+    titles = (("health", "Health"), ("handsets", "Handsets"), ("software", "Software"),
+              ("security", "Security"), ("manage", "Manage"))
+    if awaiting:
+        doc.extend(panel["health"])
+        doc.append("<details class='card fold' id=managebox><summary>Manage this box</summary>"
+                   "<p class=meta>Rename it, mark it as turned off, or remove it.</p>"
+                   + "".join(panel["manage"] + panel["security"] + panel["software"]) + "</details>")
+    else:
+        empty = {"handsets": "Handsets cannot be added from this console.",
+                 "security": "Nothing to show here from this console.",
+                 "health": "No checks have come back yet."}
+        doc.append("<nav class=subnav data-panels aria-label='About this server'>" + "".join(
+            f"<a href='#{k}'{' class=on aria-current=true' if k == 'health' else ''}>{lbl}</a>"
+            for k, lbl in titles) + "</nav>")
+        for k, lbl in titles:
+            doc.append(f"<div class='spanel{' on' if k == 'health' else ''}' data-panel={k} role=region aria-label='{lbl}'>"
+                       + ("".join(panel[k]) or f"<p class=quiet>{empty.get(k, '')}</p>") + "</div>")
+        doc.append(f"<script>{PANEL_JS}</script>")
     doc.append(footer_html(state, acts))
     if "list-credentials" in enabled_actions(load_actions_config()):
         doc.append(f"<script>{CREDENTIALS_JS}</script>")
@@ -14100,75 +14992,80 @@ def vantage_update_status(latest):
     return "behind", f"An update is available: {latest['tag']} (this box runs {VANTAGE_RELEASE})."
 
 
+def audit_sentence(a, labels):
+    """One line of the log as a sentence. The full row is under 'Show the full log'."""
+    act, ins = str(a.get("action") or "?"), a.get("inputs") or {}
+    box = labels.get(a.get("target"), str(a.get("target") or ""))
+    res = a.get("result", "")
+    who = str(ins.get("name") or ins.get("label") or "")
+    if act == "login":
+        return "Sign-in refused, wrong password" if res == "DENIED" else "Signed in"
+    if act == "enrol-device" and who:
+        say = f"Handset {who} added" + (f" to {box}" if box else "")
+    else:
+        known = ACTIONS.get(act, {}).get("label")
+        say = known or act.replace("-", " ").capitalize()
+        if box:
+            say += f" on {box}" if known else f": {box}"
+    return say + {"DENIED": ", refused", "ERROR": ", failed", "FAIL": ", failed"}.get(res, "")
+
+
 def render_operations(state):
-    """The whole catalogue with a box picker, and the audit log made visible."""
+    """Servers: the list, adding one, the links between them, updates and what was done."""
     e = html.escape
     age = age_seconds(state.get("generated_at", ""))
     stale = age is None or age > STALE_AFTER
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
+    admin = console_is_admin()
+    targets = state.get("targets", [])
+    desired = load_desired()
 
-    doc = page_head("Operations — " + load_instance()["product_name"])
-    doc.append(header_html(state, ev, age, "operations", crumb="Operations"))
-    doc.append(f"<div class='vband {e(ev)}'><span class=vdot></span>"
-               f"{e(estate_summary(state, ev, stale, age))}</div>")
+    doc = page_head("Servers, " + load_instance()["product_name"])
+    doc.append(header_html(state, ev, age, "servers"))
     doc.append("<main id=main class=wrap>")
+    doc.append(page_top("Servers", action="<a class='btn p' href='/deploy'>Add a server</a>" if admin else ""))
     doc.append(stale_banner(age, stale))
-
-    # Operations is the estate, not a catalogue. The old page listed every action with a box
-    # picker, which asked the operator to hold two things in their head at once (which action,
-    # which box) and buried the estate itself. A box is the unit of work, so this shows the
-    # same tiles Overview does: open a server and its own page carries the full action set,
-    # already bound to that box. The quick links jump straight to the common ones.
-    doc.append("<section aria-label='Servers'><div class=ah>"
-               "<h2 class=title>Servers</h2><span class=meta>Every box in the estate. Open a "
-               "server to manage it: its page carries the full action set, pre-bound to that "
-               "box, with reads on one click and writes behind a confirm. Everything is "
-               "logged below.</span></div>")
-    doc.append(server_board_html(state, history=load_history(), desired=load_desired(),
-                                 cfg=cfg, quick=True))
-    doc.append("</section>")
+    doc.append("<section class=card aria-label='Servers'>")
+    if targets:
+        doc.append(server_board_html(state, history=load_history(), desired=desired,
+                                     cfg=cfg, quick=True, issues=True))
+    else:
+        doc.append("<p class=quiet>No servers yet.</p>")
     if not acts:
-        doc.append("<div class=meta style='margin-top:18px'>No actions enabled. The console "
-                   "is read-only until <code>/etc/vantage-console/actions.json</code> exists.</div>")
+        doc.append("<p class=estline style='margin:14px 0 0'>This console only watches. No actions are switched on"
+                   + (": see <a href='/settings'>Settings</a>." if admin else ".") + "</p>")
+    doc.append("</section>")
 
-    entries = load_audit()
-    # Spec 004 slice 1: what Vantage this box is on, and what the repo publishes. The check
-    # is a button, never automatic - this console does not call out unless asked, and a box
-    # with no route to github.com simply says so.
-    doc.append("<h2 class=sec-eye>Vantage updates</h2>")
-    doc.append(
-        f"<div class=depcard id=upwrap data-auth='{'1' if auth_configured() else '0'}' "
-        f"data-release='{e(VANTAGE_RELEASE)}'>"
-        "<p class=meta>This box runs Vantage "
-        f"<b>{e(VANTAGE_RELEASE)}</b> (console {e(VERSION)}). Check what "
-        f"<code>{e(VANTAGE_REPO)}</code> publishes, and see whether an update is waiting. "
-        "The check calls github.com only when you press it; nothing is downloaded and no "
-        "credentials leave this box. An offline box will say it could not reach GitHub, "
-        "which is not a fault.</p>"
-        # Say it here, where the operator looks at versions, and say it in the strongest
-        # terms available: a stale provisioner means every build this console runs uses
-        # code that is not the code in this release.
-        + ((lambda st, got: "" if not st else
-            "<div class=up-stale><b>This console's build scripts are older than the "
-            "console.</b> The console is " + e(VANTAGE_RELEASE) + " and its provisioner "
-            "came from " + (("release " + e(got)) if got else "an unknown, earlier release") +
-            ". Every server this console builds would use that older provisioner, not this "
-            "release. Updating will not fix it if the update path itself is what is stale: "
-            "re-run <code>install-vantage.sh</code> from the current release on this box "
-            "once, and this message goes away.</div>")(*artifacts_stale()))
-        # The check is a READ: /api/updates/check is a GET and is not gated, and the
-        # handler below sends no passphrase.
-        + "<div class=a-act><button id=upchk class=a-go type=button>Check GitHub for "
-        "updates</button></div>"
-        # No password field here any more. It said "needed to download or install", which
-        # was wrong on both counts: checking is a GET, and downloading writes one file to
-        # this console's own shelf and touches no box - neither has ever been gated. It sat
-        # above the buttons, so the first thing the panel asked for was a password to look
-        # at a version number. Installing IS gated, so its field now sits against the
-        # Install button, which stays disabled until it has something in it.
-        + "<div id=upres class='a-res up-res' role=status aria-live=polite></div></div>")
+    doc.append("<div class=pair>")
+    if admin:
+        links = sum(1 for t in targets for c in (t.get("checks") or [])
+                    if c.get("category") == "federation" and "not enabled" not in str(c.get("detail") or ""))
+        doc.append("<section class=card aria-label='Links between servers'><h2>Links between servers</h2>"
+                   "<p>" + (f"{links} server{'s have' if links != 1 else ' has'} linking switched on. "
+                            if links else "No links yet. ")
+                   + "A link lets two TAK servers share chosen groups (federation).</p>"
+                   "<p><a class=btn href='/federation'>Open the link map</a></p></section>")
+    # What Vantage this box is on, and what is published. The check is a button, never
+    # automatic: this console does not call out unless asked, and a box with no route to
+    # github.com simply says so.
+    doc.append("<section class='card upcard' id=updates aria-label='Updates'><h2>Updates</h2>"
+               f"<div id=upwrap data-auth='{'1' if auth_configured() else '0'}' "
+               f"data-release='{e(VANTAGE_RELEASE)}'>"
+               f"<p>This console runs Vantage <b>{e(VANTAGE_RELEASE)}</b> (console {e(VERSION)}). "
+               "It contacts GitHub only when you press the button.</p>"
+               # Say it here, where the operator looks at versions: a stale provisioner means
+               # every build this console runs uses code that is not the code in this release.
+               + ((lambda st, got: "" if not st else
+                   "<div class=up-stale><b>This console's build scripts are older than the "
+                   "console.</b> The console is " + e(VANTAGE_RELEASE) + " and its build scripts "
+                   "came from " + (("release " + e(got)) if got else "an unknown, earlier release") +
+                   ". Every server it builds would use the older scripts. Run "
+                   "<code>install-vantage.sh</code> from the current release on this box once, and "
+                   "this message goes away.</div>")(*artifacts_stale()))
+               + "<div class=a-act><button id=upchk class=btn type=button>Check for updates</button></div>"
+               "<div id=upres class='a-res up-res' role=status aria-live=polite></div></div></section></div>")
     # RAW string, and it must stay raw. Python turns \n into a real newline, and a real
     # newline inside a single-quoted JS string is a SyntaxError that kills the WHOLE
     # block: the check, download and install buttons all silently did nothing while the
@@ -14517,10 +15414,18 @@ b.addEventListener('click',function(){
   }).catch(function(){ b.disabled=false;
     document.getElementById('upres').textContent='could not reach the console'; });
 });})();</script>""")
-    doc.append("<h2 class=sec-eye>Audit log</h2>")
+    if targets and admin:
+        doc.append(baseline_html(state, desired))
+
+    entries = load_audit()
+    labels = {t.get("name"): str(t.get("label") or t.get("name")) for t in targets}
+    doc.append("<section class=card id=activity aria-label='Recent activity'><h2>Recent activity</h2>")
     if entries:
-        doc.append("<div class=tablewrap><table class=dtable>"
-                   "<tr><th scope=col>When</th><th scope=col>Action</th><th scope=col>Box</th>"
+        doc.append("<table class=acttbl>" + "".join(
+            f"<tr><td>{e(audit_sentence(a, labels))}</td><td>{local_time(a.get('ts', ''))}</td></tr>"
+            for a in entries[:6]) + "</table>")
+        doc.append("<details class=more><summary>Show the full log</summary><div class=tablewrap><table class=dtable>"
+                   "<tr><th scope=col>When (UTC)</th><th scope=col>Action</th><th scope=col>Box</th>"
                    "<th scope=col>Result</th><th scope=col>Inputs</th><th scope=col>From</th></tr>")
         for a in entries:
             ins = json.dumps(a.get("inputs") or {}, separators=(",", ":"))
@@ -14529,30 +15434,21 @@ b.addEventListener('click',function(){
             act_w = str(a.get("action", "?"))
             if act_w == "login":
                 act_w = "Sign-in refused (wrong password)" if r == "DENIED" else "Sign-in"
-            tgt_w = str(a.get("target") or "")
             r_w = {"DENIED": "Refused", "ERROR": "Failed", "OK": "OK"}.get(r, r)
-            doc.append(f"<tr><td>{e(str(a.get('ts', '?')))}</td>"
-                       f"<td>{e(act_w)}</td>"
-                       f"<td>{e(tgt_w)}</td>"
-                       f"<td class='r-{e(r)}'>{e(r_w)}</td>"
+            doc.append(f"<tr><td>{e(str(a.get('ts', '?')))}</td><td>{e(act_w)}</td>"
+                       f"<td>{e(str(a.get('target') or ''))}</td><td class='r-{e(r)}'>{e(r_w)}</td>"
                        f"<td>{e(ins) if ins != '{}' else 'no inputs'}</td><td>{e(str(a.get('client', '')))}</td></tr>")
-        doc.append("</table></div><div class=meta style='margin-top:8px'>Last "
-                   f"{len(entries)} attempts, newest first, from "
-                   "<code>/var/lib/vantage-console/agent/actions.log</code>. Every attempt lands "
-                   "here, denied and failed included. Secrets are never logged.</div>")
+        doc.append(f"</table></div><p class=meta>The last {len(entries)} attempts, newest first, from "
+                   "<code>/var/lib/vantage-console/agent/actions.log</code>. Refused and failed ones are "
+                   "kept too. Secrets are never logged.</p></details>")
     else:
-        doc.append("<div class=meta>No actions recorded yet.</div>")
-
-    doc.append("<h2 class=sec-eye>Doctrine</h2>"
-               "<p class=doct>This surface is a catalogue of known operations, never a "
-               "remote shell. Every action is one reviewed, pinned script behind its own "
-               "forced-command key; the console chooses when, never what. Drift is "
-               "surfaced, convergence is clicked; nothing here acts on its own initiative. "
-               "Adding a server to the estate is a deliberate act on the console box, "
-               "documented in <code>console/actions/</code>.</p>")
-
+        doc.append("<p class=quiet>Nothing has been done yet.</p>")
+    doc.append("</section>")
     doc.append(footer_html(state, acts))
     return "".join(doc)
+
+
+AUTONOMY_WORDS = {"observe": "Look only", "propose": "Suggest, you confirm", "act": "Act by itself"}
 
 
 def render_agent(state):
@@ -14564,7 +15460,7 @@ def render_agent(state):
     e = html.escape
     age = age_seconds(state.get("generated_at", ""))
     stale = age is None or age > STALE_AFTER
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     targets = {t.get("name"): t for t in state.get("targets", [])}
@@ -14573,16 +15469,31 @@ def render_agent(state):
     inst = load_instance()
     host = state.get("console_host") or "this-console"
 
-    doc = page_head("AI Connections — " + inst["product_name"])
-    doc.append(header_html(state, ev, age, "agent", crumb="AI Connections"))
+    doc = page_head("AI assistants, " + inst["product_name"])
+    doc.append(header_html(state, ev, age, "agent"))
     doc.append("<main id=main class=wrap>")
-    doc.append("<section aria-label='AI connections'><div class=ah>"
-               "<h2 class=title>AI Connections</h2><span class=meta>"
-               "Connect an AI assistant to this console, on your terms. You choose the route "
-               "and how much it may do; the console gives it eyes on the estate and the "
-               "knowledge vault, and does exactly as much as you allow. No route bills you "
-               "for the AI itself - the model that thinks is always the one you bring.</span>"
-               "</div>")
+    doc.append(subnav("agent") + page_top(
+        "AI assistants", "Connect an assistant and choose how much it may do. "
+        "You bring the AI: nothing here bills you for it."))
+    doc.append("<section aria-label='AI assistants'>")
+    # what an assistant has asked for waits at the top, because it is the one thing here
+    # that needs a person
+    if pending:
+        tgts = target_options(cfg, state)
+        doc.append("<h2 class=sec-eye>Waiting for you</h2><div class=agrid>")
+        for p in pending:
+            aid = p.get("aid")
+            if aid in ACTIONS:
+                doc.append("<div class=prop-cell>"
+                           "<div class=prop-why-top>From <b>"
+                           + e(str(p.get("source", "agent"))) + "</b>: "
+                           + e(str(p.get("rationale", ""))[:200])
+                           + " <button class=p-dismiss type=button data-id='"
+                           + e(str(p.get("id", ""))) + "'>Dismiss</button></div>"
+                           + action_form_html(aid, targets=tgts, prefill=p.get("args") or {})
+                           + "</div>")
+        doc.append("</div>")
+        doc.append(f"<script>{ACTION_JS}</script>")
     # what can actually connect HERE, computed from this box's real state - the page
     # explains itself instead of offering routes that cannot work
     _fq = next((str(t.get("fqdn") or "") for t in state.get("targets", [])
@@ -14590,15 +15501,15 @@ def render_agent(state):
     _https = tls_active()
     _haskey = bool(load_agent_key().get("key"))
     # PROPOSALS - the default posture, inline
-    doc.append("<h2 class=sec-eye>Connected now</h2>")
+    doc.append("<h2 class=sec-eye>Connected</h2>")
     if conns:
         doc.append("<div class=conns>")
         for c in conns:
-            rlabel = {"mcp": "MCP socket", "apikey": "API key",
-                      "the admin box": "OpenClaw"}.get(c.get("route"), c.get("route"))
+            rlabel = {"mcp": "From an app (MCP)", "apikey": "Built-in chat",
+                      "resident": "Assistant on a server", "the admin box": "Assistant on a server"}.get(c.get("route"), c.get("route"))
             au = c.get("autonomy", "observe")
             opts = "".join(
-                f"<option value='{a}'" + (" selected" if a == au else "") + f">{a}</option>"
+                f"<option value='{a}'" + (" selected" if a == au else "") + f">{AUTONOMY_WORDS[a]}</option>"
                 for a in AUTONOMY)
             doc.append(
                 "<div class=conn data-id='" + e(c.get("id", "")) + "'>"
@@ -14608,28 +15519,25 @@ def render_agent(state):
                                            else "not used yet")
                 + (f" · last {e(str(c.get('last_used'))[:16])}" if c.get("last_used") else "")
                 + "</div>"
-                "<div class=conn-acts><label class=conn-au>Autonomy"
+                "<div class=conn-acts><label class=conn-au>May"
                 "<select class=cn-au>" + opts + "</select></label>"
-                "<button type=button class='cn-revoke cred-del'>Revoke and remove</button></div></div>")
+                "<button type=button class='cn-revoke cred-del'>Disconnect</button></div></div>")
         doc.append("</div>")
     else:
-        doc.append("<p class=doct>No agent connected yet. Add one below - it takes a minute, "
-                   "and you can revoke it any time.</p>")
+        doc.append("<p class=doct>None yet. Add one below. You can disconnect it at any time.</p>")
 
-    doc.append("<h2 class=sec-eye>Add a connection</h2>")
+    doc.append("<h2 class=sec-eye>Connect one</h2>")
     doc.append("<div class=route-tabs>"
-               "<button type=button class='route-tab on' data-r=mcp>MCP connection</button>"
+               "<button type=button class='route-tab on' data-r=mcp>Claude or another app</button>"
                "<button type=button class=route-tab data-r=apikey>Built-in chat (API key)</button>"
-               "<button type=button class=route-tab data-r=resident>Resident agent</button></div>")
+               "<button type=button class=route-tab data-r=resident>Assistant on a server</button></div>")
 
     # MCP panel
     _tls_fqdn = next((str(t.get("fqdn") or "") for t in state.get("targets", [])
                       if t.get("fqdn")), "")
     doc.append("<div class=route-panel data-r=mcp>"
-               "<p class=doct>Point an MCP-capable agent at this console. The agent connects "
-               "over your own subscription; nothing is billed here. Give it a name and an "
-               "autonomy level, and the console mints a token and shows the exact config to "
-               "paste. The token is shown once.</p>"
+               "<p class=doct>Give it a name and choose what it may do. The console then shows the "
+               "settings to paste into the app, with a token that is shown once.</p>"
                "<p class=meta><b>Claude Desktop and Claude Code</b> work from any machine "
                "that can reach this console's address. <b>claude.ai and Cowork custom "
                "connectors</b> connect from the cloud: they require <b>https</b> and a "
@@ -14643,23 +15551,19 @@ def render_agent(state):
                   if (not tls_active() and _tls_fqdn) else "")
                + (("<p class=meta>Serving <b>https</b> - cloud connectors can use the "
                    "endpoint below as-is.</p>") if tls_active() else "")
-               + "<p class=meta><b>Private console?</b> A cloud connector needs a public "
-               "https front door, and there is no shortcut that does not widen your "
-               "attack surface. The estate-native route - publishing a private "
-               "console's MCP socket through a PUBLIC peer console you already run - "
-               "is the designed next step on the Sync layer. Until it lands, connect "
-               "from Claude Desktop or Claude Code on a machine inside the network "
-               "instead; third-party tunnels exist but carry their own risk and are "
-               "deliberately not recommended here.</p>"
+               + "<details class=more><summary>This console is not on the internet</summary><p class=meta>"
+               "Use Claude Desktop or Claude Code on a computer inside your network. Assistants that run "
+               "in the cloud cannot reach a private console, and Vantage does not open a tunnel for "
+               "them, because that would put the console within reach of anybody.</p></details>"
                + "<form class=addform depcard data-route=mcp>"
                "<label class=fl>Name<input class=cn-name maxlength=40 "
                "placeholder='e.g. Cowork on my laptop'></label>"
-               "<label class=fl>Autonomy<select class=cn-autonomy>"
-               "<option value=observe>Observe - read only</option>"
-               "<option value=propose selected>Propose - I confirm</option>"
-               "<option value=act>Act - autonomous</option></select>"
+               "<label class=fl>What it may do<select class=cn-autonomy>"
+               "<option value=observe>Look only</option>"
+               "<option value=propose selected>Suggest, you confirm</option>"
+               "<option value=act>Act by itself</option></select>"
                "<span class=hint>you can change this any time</span></label>"
-               "<div class=fedpop-act><button type=submit class='a-go confirm'>"
+               "<div class=fedpop-act><button type=submit class='btn p'>"
                "Create connection</button></div></form>"
                "<div class=cn-result></div></div>")
 
@@ -14680,10 +15584,10 @@ def render_agent(state):
                "<label class=fl>Model<input id=ak-model maxlength=60 value='"
                + e(keycfg.get("model", "claude-sonnet-4-5")) + "'>"
                "<span class=hint>any model your key can use</span></label>"
-               "<label class=fl>Autonomy<select id=ak-autonomy>"
+               "<label class=fl>What it may do<select id=ak-autonomy>"
                + "".join(f"<option value='{a}'" + (" selected" if a == kau else "")
-                         + f">{a}</option>" for a in AUTONOMY) + "</select></label>"
-               "<div class=fedpop-act><button type=submit class='a-go confirm'>"
+                         + f">{AUTONOMY_WORDS[a]}</option>" for a in AUTONOMY) + "</select></label>"
+               "<div class=fedpop-act><button type=submit class='btn p'>"
                + ("Update" if has_key else "Save key") + "</button>"
                + ("<button type=button id=ak-clear class=cred-del>Remove key</button>"
                   if has_key else "")
@@ -14716,7 +15620,7 @@ def render_agent(state):
                "</div></div>")
 
     # the explanation, for whoever pauses: one fold, opened by the operator, not by default
-    doc.append("<details class=ai-help><summary>How this works, which route fits, and what is in Vantage</summary>")
+    doc.append("<details class=ai-help><summary>How this works, and which to choose</summary>")
     doc.append("<h3 class=sync-h>What a connection can and cannot do</h3>")
     doc.append("<p class=doct>Agents connect to <b>this console</b>, not to each TAK "
                "server - one connection sees every box this console manages. "
@@ -14725,21 +15629,21 @@ def render_agent(state):
                "a connection below, and it grants exactly this, no more: read the "
                "estate's health and servers, read credential <i>names</i> (never "
                "secrets), read the Knowledge Vault, and - at the level you choose - "
-               "propose actions or run them from the gated catalogue. Only <b>Act</b> "
+               "propose actions or run them from the gated catalogue. Only <b>Act by itself</b> "
                "may also write vault notes and install a Vantage release on this "
                "console. No level may open a shell, and none may run an action that "
                "asks for your operator password: those wait here for you.</p>")
     # AUTONOMY explainer
     doc.append("<div class=agrid style='margin:6px 0 18px'>"
-               "<div class=mod><div class=mod-h><b>Observe</b>"
+               "<div class=mod><div class=mod-h><b>Look only</b>"
                "<span class='mod-b abs'>read only</span></div>"
                "<div class=mod-d>sees estate health, servers and the vault; changes nothing."
                "</div></div>"
-               "<div class=mod><div class=mod-h><b>Propose</b>"
+               "<div class=mod><div class=mod-h><b>Suggest, you confirm</b>"
                "<span class='mod-b drift'>human confirms</span></div>"
                "<div class=mod-d>suggests gated actions that land below for you to run - the "
                "default, and the safest place to start.</div></div>"
-               "<div class=mod><div class=mod-h><b>Act</b>"
+               "<div class=mod><div class=mod-h><b>Act by itself</b>"
                "<span class='mod-b ok'>autonomous</span></div>"
                "<div class=mod-d>runs its allowed actions directly, every one audited under "
                "the connection's name. Anything that needs your operator password still waits "
@@ -14841,35 +15745,12 @@ def render_agent(state):
                    f"<textarea id='ac-{key}' rows=4 spellcheck=false>"
                    f"{e(_ctx.get(key, ''))}</textarea>"
                    f"<span class=hint>{e(hint)}</span></label>")
-    doc.append("<div class=fedpop-act><button type=submit class='a-go confirm'>"
+    doc.append("<div class=fedpop-act><button type=submit class='btn p'>"
                "Save AI configuration</button>"
                "<span id=ac-res class=lib-status role=status "
                "style='margin-left:10px'></span></div></form></details>")
-    # ADD CONNECTION - the three routes
-    doc.append("<h2 class=sec-eye>What the connections did</h2>")
-    doc.append("<h3 class=sync-h>Proposals awaiting you</h3>")
-    if not pending:
-        doc.append("<p class=doct>Nothing to confirm. When a Propose-level agent suggests an "
-                   "action it appears here as a ready-to-run console action.</p>")
-    else:
-        tgts = target_options(cfg, state)
-        doc.append("<div class=agrid>")
-        for p in pending:
-            aid = p.get("aid")
-            if aid in ACTIONS:
-                doc.append("<div class=prop-cell>"
-                           "<div class=prop-why-top>From <b>"
-                           + e(str(p.get("source", "agent"))) + "</b> · "
-                           + e(str(p.get("rationale", ""))[:200])
-                           + " <button class=p-dismiss type=button data-id='"
-                           + e(str(p.get("id", ""))) + "'>Dismiss</button></div>"
-                           + action_form_html(aid, targets=tgts, prefill=p.get("args") or {})
-                           + "</div>")
-        doc.append("</div>")
-        doc.append(f"<script>{ACTION_JS}</script>")
-
     # activity: watch the agent work
-    doc.append("<h3 class=sync-h>Recent agent activity</h3>"
+    doc.append("<h2 class=sec-eye>What they did</h2>"
                "<div class=act-feed id=actfeed><div class=meta>Loading…</div></div>")
 
     doc.append(f"<script>{AGENT_HUB_JS}</script>")
@@ -15129,7 +16010,7 @@ def render_federation(state):
     e = html.escape
     age = age_seconds(state.get("generated_at", ""))
     stale = age is None or age > STALE_AFTER
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     nodes, edges = federation_map_data(state, cfg)
@@ -15142,17 +16023,14 @@ def render_federation(state):
     def when(ts):
         return str(ts or "")[:16].replace("T", " ") or "never"
 
-    doc = page_head("Federation — " + load_instance()["product_name"])
-    doc.append(header_html(state, ev, age, "federation", crumb="Federation"))
-    doc.append(f"<div class='vband {e(ev)}'><span class=vdot></span>"
-               f"{e(estate_summary(state, ev, stale, age))}</div>")
+    doc = page_head("Links between servers, " + load_instance()["product_name"])
+    doc.append(header_html(state, ev, age, "federation"))
     doc.append("<main id=main class=wrap>")
     doc.append(stale_banner(age, stale))
-    doc.append("<section aria-label='Federation'><div class=ah>"
-               "<h2 class=title>Federation</h2><span class=meta>What is federated with what, "
-               "which side dialled, and what crosses. A link with no shared group is up and "
-               "carries nothing, and that is the usual reason a link looks fine and nobody sees "
-               "anything.</span></div>")
+    doc.append(subnav("federation") + page_top(
+        "Links between servers", "Linked servers share what their users see. TAK calls this "
+        "federation. Both ends must share the same group, or nothing crosses."))
+    doc.append("<section aria-label='Links between servers'>")
 
     # ---- per server: what it shares, and what it can see ---------------------------------
     managed = [n for n in nodes if n.get("managed")]
@@ -15177,10 +16055,10 @@ def render_federation(state):
         doc.append("</div>")
 
     # ---- every link, with the detail one click down ---------------------------------------
-    doc.append("<h2 class=sec-eye>Every federation link</h2>")
+    doc.append("<h2 class=sec-eye>Links</h2>")
     if not pairs:
-        doc.append("<p class=doct>Nothing is federated yet. Turn federation on for a server in the "
-                   "map below, then drag its ⚡ handle onto another to make the first link.</p>")
+        doc.append("<p class=doct>No links yet. On the map below, turn federation on for a server, "
+                   "then drag its ⚡ handle onto another.</p>")
     else:
         doc.append("<div class=tablewrap><table class='dtable fedtbl'>"
                    "<thead><tr><th>Servers</th><th>Direction</th><th>Connection</th>"
@@ -15250,7 +16128,7 @@ def render_federation(state):
     # ---- the map: shape, and the way to make a new link ------------------------------------
     doc.append("<h2 class=sec-eye>Map</h2>")
     if not nodes:
-        doc.append("<div class=meta>No TAK servers in the estate yet.</div>")
+        doc.append("<div class=meta>No TAK servers yet.</div>")
     elif not can_connect:
         doc.append("<div class=meta>The map is read-only on this console: connecting servers "
                    "from here is not switched on. It arrives when the federation action is "
@@ -15339,20 +16217,18 @@ def render_chat(state):
     still comes back to the Agent page as a gated proposal - chat carries words, never keys."""
     e = html.escape
     age = age_seconds(state.get("generated_at", ""))
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     ready = sam_ready()
     doc = page_head("Chat with " + load_instance()["agent_name"] + " — " + load_instance()["product_name"])
     an = html.escape(load_instance()["agent_name"])
-    doc.append(header_html(state, ev, age, "chat", crumb=an))
+    doc.append(header_html(state, ev, age, "chat"))
     doc.append("<main id=main class=wrap>")
-    doc.append(f"<section aria-label='{an}'><div class=ah>"
-               f"<h2 class=title>{an}</h2><span class=meta>{an} is the estate's OpenClaw "
-               "agent. Ask about the tactical network or say what you need. When "
-               "something needs doing, it lands below as a gated proposal for you to "
-               "confirm. Runs on Claude, and on the local model when the network is "
-               "closed.</span></div>")
+    doc.append(subnav("chat") + page_top(
+        load_instance()["agent_name"], "Ask about your servers, or say what you need. Anything that "
+        "changes a server waits here for you to confirm."))
+    doc.append(f"<section aria-label='{an}'>")
     # merged Agent view: the pending proposals ride on this page, so tasking and the
     # confirmations that follow live in one place
     pending = [p for p in load_proposals() if p.get("status") == "pending"]
@@ -15360,7 +16236,7 @@ def render_chat(state):
         cfg = load_actions_config()
         tgts = target_options(cfg, state)
         doc.append(f"<div class=proposals-h><b>{len(pending)} proposal"
-                   f"{'s' if len(pending) != 1 else ''} awaiting your confirmation</b> "
+                   f"{'s' if len(pending) != 1 else ''} waiting for you</b> "
                    "<span class=meta>from " + an + " - read each and confirm, or dismiss."
                    "</span></div><div class=agrid>")
         for p in pending:
@@ -15422,19 +16298,21 @@ STORE_JS = """
   var root=document.getElementById('storepage'); if(!root) return;
   var AREA=root.dataset.area||'store', VAULT=AREA==='vault';
   var DLBASE=VAULT?'/vault/file/':'/store/file/';
+  var NAMES={}; try{NAMES=JSON.parse(root.dataset.names||'{}');}catch(e){}
+  function plain(f){return NAMES[f]||f;}
   var TXT=['.md','.txt','.json','.yaml','.yml','.csv','.xml','.html','.conf'];
   function isText(n){n=n.toLowerCase();return TXT.some(function(e){return n.slice(-e.length)===e;});}
   function $(s){return root.querySelector(s);}
   function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML;}
   function mb(b){b=+b||0;return b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':(b/1048576).toFixed(b<10485760?1:0)+' MB';}
   var GLYPH={
-    folder:'<svg class=st-ico viewBox="0 0 16 16"><path d="M1.5 4c0-.8.7-1.5 1.5-1.5h3l1.5 1.7h6c.8 0 1.5.7 1.5 1.5v6.8c0 .8-.7 1.5-1.5 1.5H3c-.8 0-1.5-.7-1.5-1.5z" fill="#B5B171"/></svg>',
-    pkg:'<svg class=st-ico viewBox="0 0 16 16"><path d="M8 1.5 14 4.5v7L8 14.5 2 11.5v-7z" fill="#113308"/><path d="M8 1.5 14 4.5 8 7.5 2 4.5z" fill="#586F7C"/><path d="M8 7.5v7" stroke="#F7F6EB" stroke-width="1"/></svg>',
-    zip:'<svg class=st-ico viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="1.5" fill="#586F7C"/><path d="M8 2v9" stroke="#F7F6EB" stroke-width="1.4" stroke-dasharray="1.4 1.1"/></svg>',
-    img:'<svg class=st-ico viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#586F7C"/><circle cx="5.4" cy="6.2" r="1.3" fill="#F7F6EB"/><path d="M3 12.5 7 8l3 3 2-2 3 3.5z" fill="#D2C78D"/></svg>',
-    doc:'<svg class=st-ico viewBox="0 0 16 16"><path d="M4 1.5h5.5L13 5v9.5H4z" fill="#F7F6EB" stroke="#586F7C" stroke-width="1"/><path d="M9.5 1.5V5H13" fill="none" stroke="#586F7C" stroke-width="1"/><path d="M6 8h5M6 10h5M6 12h3.5" stroke="#586F7C" stroke-width="1"/></svg>',
-    map:'<svg class=st-ico viewBox="0 0 16 16"><path d="M1.5 3.5 6 2l4 1.5L14.5 2v10.5L10 14 6 12.5l-4.5 1.5z" fill="#B5B171"/><path d="M6 2v10.5M10 3.5V14" stroke="#113308" stroke-width="1"/></svg>',
-    gen:'<svg class=st-ico viewBox="0 0 16 16"><path d="M4 1.5h5.5L13 5v9.5H4z" fill="#F7F6EB" stroke="#586F7C" stroke-width="1"/><path d="M9.5 1.5V5H13" fill="none" stroke="#586F7C" stroke-width="1"/></svg>'};
+    folder:'<svg class=st-ico viewBox="0 0 16 16"><path d="M1.5 4c0-.8.7-1.5 1.5-1.5h3l1.5 1.7h6c.8 0 1.5.7 1.5 1.5v6.8c0 .8-.7 1.5-1.5 1.5H3c-.8 0-1.5-.7-1.5-1.5z" fill="#8fb3c0"/></svg>',
+    pkg:'<svg class=st-ico viewBox="0 0 16 16"><path d="M8 1.5 14 4.5v7L8 14.5 2 11.5v-7z" fill="#0e4a5c"/><path d="M8 1.5 14 4.5 8 7.5 2 4.5z" fill="#586F7C"/><path d="M8 7.5v7" stroke="#ffffff" stroke-width="1"/></svg>',
+    zip:'<svg class=st-ico viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="1.5" fill="#586F7C"/><path d="M8 2v9" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="1.4 1.1"/></svg>',
+    img:'<svg class=st-ico viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#586F7C"/><circle cx="5.4" cy="6.2" r="1.3" fill="#ffffff"/><path d="M3 12.5 7 8l3 3 2-2 3 3.5z" fill="#b9cfd6"/></svg>',
+    doc:'<svg class=st-ico viewBox="0 0 16 16"><path d="M4 1.5h5.5L13 5v9.5H4z" fill="#ffffff" stroke="#586F7C" stroke-width="1"/><path d="M9.5 1.5V5H13" fill="none" stroke="#586F7C" stroke-width="1"/><path d="M6 8h5M6 10h5M6 12h3.5" stroke="#586F7C" stroke-width="1"/></svg>',
+    map:'<svg class=st-ico viewBox="0 0 16 16"><path d="M1.5 3.5 6 2l4 1.5L14.5 2v10.5L10 14 6 12.5l-4.5 1.5z" fill="#8fb3c0"/><path d="M6 2v10.5M10 3.5V14" stroke="#0e4a5c" stroke-width="1"/></svg>',
+    gen:'<svg class=st-ico viewBox="0 0 16 16"><path d="M4 1.5h5.5L13 5v9.5H4z" fill="#ffffff" stroke="#586F7C" stroke-width="1"/><path d="M9.5 1.5V5H13" fill="none" stroke="#586F7C" stroke-width="1"/></svg>'};
   function kindOf(n){n=n.toLowerCase();
     if(/[.]deb$/.test(n))return['pkg','Debian package'];
     if(/[.]apk$/.test(n))return['pkg','Android app'];
@@ -15459,8 +16337,8 @@ STORE_JS = """
     return n.slice(-4)==='.deb'?'📦':(n.slice(-8)==='.mbtiles'||name.indexOf('map')>=0?'🗺️':(n.slice(-4)==='.zip'?'💼':'📄'));}
   var cur='', folders=[], rootFolders=[], rootChips=[];
   function crumb(){
-    var parts=cur?cur.split('/'):[], html='<a href=# data-p="">Store</a>', acc='';
-    parts.forEach(function(seg){acc=acc?acc+'/'+seg:seg;html+=' <span class=st-sep>/</span> <a href=# data-p="'+esc(acc)+'">'+esc(seg)+'</a>';});
+    var parts=cur?cur.split('/'):[], html='<a href=# data-p="">All files</a>', acc='';
+    parts.forEach(function(seg){acc=acc?acc+'/'+seg:seg;html+=' <span class=st-sep>/</span> <a href=# data-p="'+esc(acc)+'">'+esc(acc===seg?plain(seg):seg)+'</a>';});
     var c=$('.st-crumb'); c.innerHTML=html;
     c.querySelectorAll('a').forEach(function(a){a.onclick=function(e){e.preventDefault();load(a.dataset.p);};});
   }
@@ -15478,8 +16356,8 @@ STORE_JS = """
       fol.innerHTML=rootChips.map(function(f){
         return '<button type=button class="st-folder'+(f.name===top?' on':'')+'" '
           +'data-p="'+esc(f.name)+'">'+GLYPH.folder
-          +' <span class=st-fname>'+esc(f.name)+'</span>'
-          +'<span class=st-fmeta>'+f.items+' item'+(f.items===1?'':'s')+'</span></button>';
+          +' <span class=st-fname>'+esc(plain(f.name))+'</span>'
+          +'<span class=st-fmeta>'+(f.items?f.items+' file'+(f.items===1?'':'s'):'Empty')+'</span></button>';
       }).join('');
       fol.querySelectorAll('.st-folder').forEach(function(b){b.onclick=function(){
         select(null);load(b.dataset.p===top&&cur===b.dataset.p?'':b.dataset.p);};});
@@ -15491,6 +16369,7 @@ STORE_JS = """
                 kind:k[1]+(f.arch?' \u00b7 '+f.arch:''),bytes:+f.bytes||0,
                 mtime:f.modified||''};}));
       renderRows();
+      var dz=$('.st-drop'); if(dz&&!VAULT)dz.style.display=cur?'':'none';
       var fw=$('.st-fetch-wrap'); if(fw)fw.style.display=(cur==='tak-server')?'block':'none';
     });
   }
@@ -15515,7 +16394,7 @@ STORE_JS = """
         +'<td class=st-kind>'+esc(r.kind)+'</td>'
         +'<td class=lib-num>'+(r.dir?(r.items+' item'+(r.items===1?'':'s')):mb(r.bytes))+'</td>'
         +'<td class=lib-date>'+esc(fdate(r.mtime))+'</td></tr>';
-    }).join(''):'<tr><td colspan=4 class=cred-empty>This folder is empty. Drag a file in, or use choose files above.</td></tr>';
+    }).join(''):'<tr><td colspan=4 class=cred-empty>'+(cur||VAULT?'Nothing in this folder yet. Drag a file in, or choose one above.':'Choose a folder above to see what is in it.')+'</td></tr>';
     body.querySelectorAll('.st-row').forEach(function(tr){
       tr.onclick=function(){select(selected===tr.dataset.p?null:tr.dataset.p);};
       tr.ondblclick=function(){
@@ -15543,7 +16422,7 @@ STORE_JS = """
     mv.style.display=row.dir?'none':'';
     var dsts=VAULT?[''].concat(rootFolders):['tak-server','mission-packs','map-packs','software'];
     mv.innerHTML='<option value="">Move to\u2026</option>'+dsts.filter(function(d){return d!==cur;})
-      .map(function(d){return '<option value="'+esc(d)+'">'+(d||'(top level)')+'</option>';}).join('');
+      .map(function(d){return '<option value="'+esc(d)+'">'+esc(d?plain(d):'(top level)')+'</option>';}).join('');
     mv.onchange=function(){if(mv.value!=='')api('/api/store/move',{from:row.path,to:mv.value},'Moved.');};
     $('.st-tb-del').onclick=function(){
       if(!confirm('Delete '+row.name+'?'))return;
@@ -15571,7 +16450,7 @@ STORE_JS = """
     x.send(file);
   }
   function uploadMany(files){
-    if(!cur&&!VAULT){msg('error','Open a folder first - files live in a category, not the root.');return;}
+    if(!cur&&!VAULT){msg('error','Choose a folder first.');return;}
     var list=[].slice.call(files); if(!list.length)return;
     var i=0, ok=0, errs=[];
     (function next(){
@@ -15592,7 +16471,7 @@ STORE_JS = """
   $('.st-newfolder').onclick=function(){var n=prompt('New folder name:'); if(n)api('/api/store/mkdir',{path:cur,name:n},'Folder created.');};
   if($('.st-fetch'))$('.st-fetch').onclick=function(){
     var url=$('.st-url').value.trim(); if(!url){msg('error','Paste a URL first.');return;}
-    msg('','Fetching\u2026'); var log=$('.st-log'); log.textContent='';
+    msg('','Downloading\u2026'); var log=$('.st-log'); log.textContent='';
     fetch('/api/library/fetch',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:url,arch:($('.st-arch')?$('.st-arch').value:'amd64')})})
       .then(function(r){return r.json().then(function(j){return{code:r.status,j:j};});})
@@ -15600,7 +16479,7 @@ STORE_JS = """
         var poll=setInterval(function(){fetch('/api/job/'+x.j.job).then(function(r){return r.json();}).then(function(j){
           log.textContent=j.log||''; log.scrollTop=log.scrollHeight;
           if(j.status==='running'){msg('','Fetching\u2026');return;}
-          clearInterval(poll); msg(j.status==='done'?'ok':'error',j.status==='done'?'In the library.':'Fetch failed - see the log.'); load(cur);
+          clearInterval(poll); msg(j.status==='done'?'ok':'error',j.status==='done'?'Downloaded.':'The download failed. The log says why.'); load(cur);
         }).catch(function(){});},2000);});
   };
   var edPath=null;
@@ -15709,14 +16588,33 @@ SETUP_JS = """
       var b=pinned; pinned=null; set(b,false); b.focus();
     });
   })();
-  var S={key:null,dest:null,tested:false,pkg:null,debOnBox:false};
+  var S={key:null,dest:null,tested:false,pkg:null,debOnBox:false,target:null,busy:false,job:false};
   function keyname(){return ($('#wz-name').value.trim()||'x').toLowerCase().replace(/[^a-z0-9-]/g,'-').slice(0,20)+'-boot';}
   // the push lands in the admin user's home - /root only exists for root, and a
   // passwordless-sudo user cannot write there (failed live, 30 Aug 2026)
   function remoteHome(){var u=($('#wz-user').value.trim()||'root');
     return (u==='root')?'/root':'/home/'+u;}
-  function unlock(n){wiz.querySelectorAll('.wz-step').forEach(function(st,i){
-    st.classList.toggle('locked', i+1>n);});}
+  // How far the answers so far allow. Worked out from the answers each time, never stored:
+  // a stored step number re-locked the last screens when a file was chosen after the name.
+  function enrolOnly(){var x=$('#wz-enrolonly');return !!(x&&x.checked);}
+  function nameOk(){
+    // A private build asks Let's Encrypt for nothing, so it has no expiry notice to
+    // receive. Requiring an address for one blocked the build on a field with no purpose.
+    var pubcert=enrolOnly()?'none':($('#wz-pubcert')?$('#wz-pubcert').value:'yes');
+    var need = pubcert==='none' ? ['wz-fqdn'] : ['wz-fqdn','wz-email'];
+    if(pubcert==='supplied'){ need.push('wz-certpem'); need.push('wz-keypem'); need.splice(1,1); }
+    if(!enrolOnly()) need=need.concat(['wz-org','wz-orgunit','wz-country','wz-state','wz-city']);
+    return need.every(function(id){return !!$('#'+id).value.trim();});
+  }
+  function fileOk(){return !!(S.pkg||(S.debOnBox&&/^\\/.+\\.deb$/.test($('#wz-deb').value.trim())));}
+  function reach(){
+    if(!S.tested) return 1;
+    if(!enrolOnly()&&!fileOk()) return 2;
+    return nameOk()?6:3;
+  }
+  function unlock(){var top=reach();
+    wiz.querySelectorAll('.wz-step').forEach(function(st,i){st.classList.toggle('locked', i+1>top);});
+    wiz.dispatchEvent(new Event('wz-reach'));}
 
   // step 1: access
   // the placement instructions follow the Admin user field: root's keys live in
@@ -15767,7 +16665,7 @@ SETUP_JS = """
       $('#wz-pub').textContent=x.j.pubkey;
       renderPubHint();
       $('#wz-pubwrap').hidden=false;
-      msg(r,'ok','Key ready. Run the command on the new box, then test.');
+      msg(r,'ok','Key ready. Run the command on that machine, then test the connection.');
     });
   };
   function adoptKey(body,doneNote){
@@ -15806,18 +16704,20 @@ SETUP_JS = """
   function wzSelfFill(){
     var host=location.hostname||'this-box';
     $('#wz-name').value=$('#wz-name').value.trim()||'first-server';
-    var r=$('#wz-keyres');
-    msg(r,'','Preparing this box\u2026');
+    var r=$('#wz-keyres'); S.busy=true;
+    msg(r,'','Getting this computer ready\u2026');
     J('/api/setup/self-target',{name:keyname()}).then(function(x){
-      if(x.code!==200){msg(r,'error',x.j.error||'could not prepare this box');return;}
+      S.busy=false;
+      if(x.code!==200){msg(r,'error',x.j.error||'This computer could not be made ready.');return;}
       S.key=keyname();
       $('#wz-user').value='root'; $('#wz-addr').value='127.0.0.1';
-      if(!$('#wz-name').value.trim()||$('#wz-name').value==='first-server')
+      if(x.j.known) $('#wz-name').value=x.j.known;
+      else if(!$('#wz-name').value.trim()||$('#wz-name').value==='first-server')
         $('#wz-name').value=(x.j.host||'first-server').toLowerCase().replace(/[^a-z0-9-]/g,'-').slice(0,24);
-      if(!$('#wz-label').value.trim()) $('#wz-label').value=x.j.host||'This box';
+      if(!$('#wz-label').value.trim()) $('#wz-label').value=x.j.host||'This computer';
       if(!$('#wz-fqdn').value.trim()&&/[a-z].*\\./i.test(host)&&!/^[0-9.]+$/.test(host))
         $('#wz-fqdn').value=host;
-      msg(r,'ok','This box is the target. Testing\u2026');
+      msg(r,'','');
       $('#wz-test').onclick();
     });
   }
@@ -15825,24 +16725,34 @@ SETUP_JS = """
   // button buried below the plan box: pasting a plan and then pressing it silently
   // threw the plan away. It is a choice now, and it asks before overwriting.
   function wzFormHasContent(){
-    return ['wz-addr','wz-user','wz-fqdn','wz-label'].some(function(id){
+    return ['wz-addr','wz-fqdn','wz-label'].some(function(id){
       var el=$('#'+id); return el && el.value.trim(); });
   }
   function wzPickTarget(self){
-    var bs=$('#wz-t-self'), br=$('#wz-t-remote');
-    if(bs) bs.className='wz-tbtn'+(self?' on':'');
-    if(br) br.className='wz-tbtn'+(self?'':' on');
-    msg($('#wz-targetres'),'', self
-      ? 'Building THIS computer. Its address and admin user are filled in for you.'
-      : 'Building another box. Give its address below, then place the key at step 1.');
+    var bs=$('#wz-t-self'), br=$('#wz-t-remote'), was=S.target;
+    S.target=self?'self':'remote';
+    bs.classList.toggle('on',!!self); br.classList.toggle('on',!self);
+    bs.setAttribute('aria-pressed',self?'true':'false'); br.setAttribute('aria-pressed',self?'false':'true');
+    $('#wz-names').hidden=false; $('#wz-remote').hidden=!!self;
+    if(was!==S.target){
+      S.tested=false; S.key=null; msg($('#wz-keyres'),'',''); msg($('#wz-testres'),'','');
+      if(!self&&$('#wz-addr').value==='127.0.0.1') $('#wz-addr').value='';
+      // a machine that already runs TAK Server is looked after as it is, never built again
+      if(self&&bs.dataset.tak==='1') $('#wz-enrolonly').checked=true;
+      unlock();
+    }
+    msg($('#wz-targetres'),'','');
   }
+  window.wzPickTarget=wzPickTarget;
   if($('#wz-t-remote')) $('#wz-t-remote').onclick=function(){ wzPickTarget(false); };
   if($('#wz-t-self')) $('#wz-t-self').onclick=function(){
     if(wzFormHasContent() && !confirm('Build THIS computer instead?\\n\\n'+
-        'The address, admin user and name below are replaced with this machine\\u2019s '+
-        'own. Anything you pasted from a build plan is lost.')) return;
+        'The details you have typed are replaced with this machine\\u2019s own.')) return;
     wzPickTarget(true); wzSelfFill();
   };
+  // an address that changes after the test has not been tested
+  ['wz-addr','wz-user'].forEach(function(id){$('#'+id).addEventListener('input',function(){
+    if(S.tested){S.tested=false;msg($('#wz-testres'),'','The address changed, so test it again.');unlock();}});});
   if(/[?&]self=1/.test(location.search)) setTimeout(function(){ wzPickTarget(true); wzSelfFill(); },300);
 
   $('#wz-test').onclick=function(){
@@ -15855,7 +16765,7 @@ SETUP_JS = """
           msg(r,'error',x.j.error||'could not reach the box');
           if(/host key/i.test(x.j.error||'')){
             var b=document.createElement('button');b.type='button';b.className='cred-refresh';
-            b.style.marginTop='8px';b.textContent='The box was rebuilt - forget the old key and test again';
+            b.style.marginTop='8px';b.textContent='The machine was rebuilt. Forget its old key and test again';
             b.onclick=function(){b.disabled=true;
               J('/api/setup/forget-host',{name:keyname(),host:$('#wz-addr').value.trim()})
                 .then(function(){go();});};
@@ -15869,7 +16779,7 @@ SETUP_JS = """
         var a=$('#wz-addr').value.trim();
         if(!$('#wz-fqdn').value.trim()&&/[a-z].*\\./i.test(a)&&!/^[0-9.]+$/.test(a))
           $('#wz-fqdn').value=a;
-        unlock(2); loadLib(); depSave();
+        unlock(); loadLib(); depSave();
       });
     }
     if(S.key){go();return;}
@@ -15877,10 +16787,10 @@ SETUP_JS = """
     J('/api/setup/have',{name:keyname()}).then(function(x){
       if(x.code===200&&x.j.held){
         S.key=keyname();
-        msg($('#wz-keyres'),'ok','Using the bootstrap key already held for this name.');
+        msg($('#wz-keyres'),'ok','Using the key already made for this name.');
         go();
       }else{
-        msg(r,'error','Generate, upload or paste a key first.');
+        msg(r,'error','Make a key first, or use one you have.');
       }
     });
   };
@@ -15893,12 +16803,16 @@ SETUP_JS = """
         return '<label class=wz-pkg><input type=radio name=wzpkg value="'+esc(p.file)+'" data-sha="'+esc(p.sha256)+'">'
           +'<span class=cred-name>'+esc(p.file)+'</span><span class=cred-meta>'+esc(p.arch)+' \\u00b7 '
           +(p.bytes/1048576).toFixed(0)+' MB \\u00b7 '+esc((p.uploaded||'').slice(0,10))+'</span></label>';
-      }).join('') : '<div class=cred-empty>The library is empty - upload a .deb below.</div>';
+      }).join('') : '<div class=cred-empty>No TAK Server file yet. Add one below.</div>';
       el.querySelectorAll('input[name=wzpkg]').forEach(function(i){
-        if(S.pkg&&i.value===S.pkg.file){i.checked=true;unlock(3);}
+        if(S.pkg&&i.value===S.pkg.file){i.checked=true;unlock();}
         i.onchange=function(){S.pkg={file:i.value,sha:i.dataset.sha};S.debOnBox=false;
-          $('#wz-deb').value=remoteHome()+'/'+i.value; unlock(3); depSave();};
+          $('#wz-onbox').checked=false; $('#wz-debwrap').hidden=true;
+          $('#wz-deb').value=remoteHome()+'/'+i.value; unlock(); depSave();};
       });
+      // one file and nothing chosen: that is the file
+      if(pk.length===1&&!S.pkg&&!S.debOnBox){var only=el.querySelector('input[name=wzpkg]');
+        only.checked=true;only.onchange();}
     });
   }
   $('#wz-updeb').onchange=function(){
@@ -15913,14 +16827,18 @@ SETUP_JS = """
       bar.hidden=true;
       var j={}; try{j=JSON.parse(x.responseText);}catch(e){}
       if(x.status!==200){msg(r,'error',j.error||'upload failed');return;}
-      msg(r,'ok',j.file+' in the library ('+(j.bytes/1048576).toFixed(0)+' MB).');
+      msg(r,'ok',j.file+' added ('+(j.bytes/1048576).toFixed(0)+' MB).');
+      S.pkg={file:j.file,sha:j.sha256||''}; if(!j.sha256)S.pkg=null;
       loadLib();
     };
     x.onerror=function(){bar.hidden=true;msg(r,'error','upload failed');};
     x.send(f);
   };
   $('#wz-onbox').onchange=function(){
-    S.debOnBox=this.checked; if(this.checked){S.pkg=null;unlock(3);} };
+    S.debOnBox=this.checked; $('#wz-debwrap').hidden=!this.checked;
+    if(this.checked){S.pkg=null; $('#wz-deb').value='';
+      wiz.querySelectorAll('input[name=wzpkg]').forEach(function(i){i.checked=false;}); $('#wz-deb').focus();}
+    unlock(); };
 
   // The choice decides how a device joins, which is the part nobody expects and the
   // part that cost a night. Say it here, where the choice is made.
@@ -15932,10 +16850,9 @@ SETUP_JS = """
     // version wired our own DNS provider into this question, which is fine for us and
     // meaningless to anybody else who installs the product.
     if(sel.value==='none'){
-      note.innerHTML='<b>Nothing about this box is published.</b> Handsets will not trust '+
-        'it until they have this estate authority, so each one takes that once - Actions '+
-        '&gt; Provision a device to this estate - from a memory stick or your file store. '+
-        'After that, joining any box in the estate is one scan and nothing typed.';
+      note.innerHTML='<b>Nothing about this box is published.</b> Each handset has to be given this '+
+        'server\\u2019s authority file once, from a memory stick or your files. You will find it on '+
+        'the server\\u2019s page, under Handsets. After that, joining is one scan.';
       if(ew) ew.hidden=true; if(dw) dw.hidden=true;
     }else if(sel.value==='supplied'){
       note.innerHTML='<b>Handsets join by scanning one code.</b> Paste a certificate you '+
@@ -15967,17 +16884,8 @@ SETUP_JS = """
   pubcertNote();
   certDefaultForShape();
 
-  // step 3 unlocks step 4+5 when the required fields hold
-  wiz.addEventListener('input',function(){
-    // A private build asks Let's Encrypt for nothing, so it has no expiry notice to
-    // receive. Requiring an address for one blocked step 5 on a field with no purpose.
-    var pubcert=($('#wz-pubcert')?$('#wz-pubcert').value:'yes');
-    var need = pubcert==='none' ? ['wz-fqdn'] : ['wz-fqdn','wz-email'];
-    if(pubcert==='supplied'){ need.push('wz-certpem'); need.push('wz-keypem'); }
-    var ok=true;
-    need.forEach(function(id){if(!$('#'+id).value.trim())ok=false;});
-    if(ok&&(S.pkg||S.debOnBox)) unlock(5);
-  });
+  // every answer can open or close the screens after it
+  wiz.addEventListener('input',unlock); wiz.addEventListener('change',unlock);
 
   // step 4: credential rows
   function passVis(){$('#wz-passwrap').hidden=!wiz.querySelector('.wz-credrow');}
@@ -15996,7 +16904,7 @@ SETUP_JS = """
 
   // step 5: run
   function wzGoLabel(){var d=$('#wz-dry'),g=$('#wz-go');
-    if(d&&g)g.textContent=d.checked?'Preview the build (dry run)':'Build the server for real';}
+    if(d&&g)g.textContent=enrolOnly()?'Add this server':d.checked?'Practise the build':'Build this server';}
   var wzd=$('#wz-dry'); if(wzd){wzd.addEventListener('change',wzGoLabel);wzGoLabel();}
   $('#wz-go').onclick=function(ev){
     var r=$('#wz-runres'), log=$('#wz-log');
@@ -16017,8 +16925,8 @@ SETUP_JS = """
               password_b64:(pw&&pw.value)?btoa(pw.value):''};
     }).filter(function(c){return c.user&&c.group;});
     if(creds.length&&!$('#wz-pass').value){
-      msg(r,'error','Credentials need the operator password - step 4.');
-      $('#wz-passwrap').hidden=false; $('#wz-pass').focus();
+      $('#wz-passwrap').hidden=false; show(5);
+      msg($('#wz-navres'),'error','Type the operator password, so their certificates can be signed.'); $('#wz-pass').focus();
       $('#wz-go').disabled=false; return;
     }
     var body={name:S.key,dest:S.dest,estate_name:$('#wz-name').value.trim(),
@@ -16041,11 +16949,12 @@ SETUP_JS = """
     // Name what is about to be rebuilt. This button is the last thing between here and a
     // machine being wiped, and it had no confirmation at all. A dry run and an enrol-only
     // change nothing on the box, so neither asks.
+    if (eo&&eo.checked) body.provision.dry_run='0';
     if (!$('#wz-dry').checked && !(eo && eo.checked)) {
       var who=(body.estate_name||body.name||'this box')+' at '+(S.dest||'its address');
-      if(!confirm('Build '+who+' for real?\\n\\n'+
-                  'It installs TAK Server and its database, replaces what is already there, '+
-                  'and destroys the bootstrap key at the end.\\n\\nThis cannot be undone.')){
+      if(!confirm('Build '+who+' now?\\n\\n'+
+                  'It installs TAK Server and its database on that machine. '+
+                  'This cannot be undone.')){
         msg(r,'','Not started.'); return; }
     }
     // The credentials from the LAST build stay on the page otherwise, QR and all, right
@@ -16054,9 +16963,9 @@ SETUP_JS = """
     // that no longer exists. Clear them at the moment of starting, not when the new ones
     // arrive twenty-five minutes later.
     var co=$('#wz-credout'); if(co) co.innerHTML='';
-    $('#wz-go').disabled=true; msg(r,'','Starting\\u2026'); log.textContent='';
+    S.job=true; $('#wz-go').disabled=true; msg(r,'','Starting\\u2026'); log.textContent='';
     J('/api/setup/run',body).then(function(x){
-      if(x.code!==200){$('#wz-go').disabled=false;msg(r,'error',x.j.error||'did not start');return;}
+      if(x.code!==200){S.job=false;$('#wz-go').disabled=false;msg(r,'error',x.j.error||'It did not start.');return;}
       watchJob(x.j.job);
     });
   };
@@ -16160,9 +17069,9 @@ SETUP_JS = """
   }
 
   function jobVerdict(j){
-    if(j.status!=='done')return ['error','Failed (rc '+j.rc+') - the log says where. The bootstrap key is kept for the retry.'];
-    if(j.dry)return ['ok','Dry run finished cleanly. Read the log, untick dry run, run again - the key is held for the live run.'];
-    return ['ok','Finished. The box is enrolled; credentials below.'];
+    if(j.status!=='done')return ['error','The build stopped (code '+j.rc+'). The full log says where. Put that right and press the button again: finished stages are skipped.'];
+    if(j.dry)return ['ok','The practice run finished with no problems. Untick Practise first and press the button to build it.'];
+    return ['ok','Finished. Your server is ready'+(j.creds&&j.creds.length?', and the codes for its handsets are below.':'. Find it under Servers.')];
   }
   // Say what is happening, in the operator's words. The wizard replaced an older deploy
   // panel that narrated the build and did not carry this across, so a 25 minute run
@@ -16195,13 +17104,18 @@ SETUP_JS = """
   }
   function watchJob(job){
     var r=$('#wz-runres'), log=$('#wz-log');
+    S.job=true; $('#wz-logbox').hidden=false;
     $('#wz-go').disabled=true;
     var poll=setInterval(function(){
       fetch('/api/job/'+job).then(function(rr){return rr.json();}).then(function(j){
         log.textContent=j.log||'';log.scrollTop=log.scrollHeight;
         if(j.status==='running'){msg(r,'',wzNarrate(j.log||''));return;}
-        clearInterval(poll);$('#wz-go').disabled=false;
+        clearInterval(poll);S.job=false;$('#wz-go').disabled=reach()<6;
         var v=jobVerdict(j); msg(r,v[0],v[1]);
+        // it is built: the way on is to open it, not to build it again
+        if(j.status==='done'&&!j.dry){var nm=$('#wz-name').value.trim(), a=document.createElement('a');
+          $('#wz-go').hidden=true; a.className='btn p big'; a.textContent='Open your server';
+          a.href=nm?'/server/'+encodeURIComponent(nm):'/servers'; $('#wz-go').parentNode.appendChild(a);}
         showCreds(j);
       }).catch(function(){});
     },2500);
@@ -16232,18 +17146,19 @@ SETUP_JS = """
     depT=setTimeout(function(){
       var d=depState();
       if(!/^[a-z0-9-]{1,24}$/.test(d.name))return;
-      J('/api/setup/deployment',d).then(function(){loadDeps();});
+      J('/api/setup/deployment',d);
     },800);
   }
   function depRestore(d){
+    wzPickTarget(d.address==='127.0.0.1'); S.tested=false; S.key=null; S.pkg=null;
     $('#wz-name').value=d.name||'';$('#wz-label').value=d.label||'';
     $('#wz-addr').value=d.address||'';$('#wz-user').value=d.user||'root';
     $('#wz-profile').value=d.profile||'cloud';
     $('#wz-fqdn').value=d.fqdn||'';$('#wz-email').value=d.le_email||'';
     if($('#wz-pubcert'))$('#wz-pubcert').value=d.public_cert||'none';
-    $('#wz-org').value=d.org||'MilUX';$('#wz-orgunit').value=d.org_unit||'TAK';
-    $('#wz-country').value=d.country||'GB';$('#wz-state').value=d.state||'England';
-    $('#wz-city').value=d.city||'';$('#wz-components').value=d.components||'';
+    $('#wz-org').value=d.org||$('#wz-org').value;$('#wz-orgunit').value=d.org_unit||$('#wz-orgunit').value;
+    $('#wz-country').value=d.country||$('#wz-country').value;$('#wz-state').value=d.state||$('#wz-state').value;
+    $('#wz-city').value=d.city||$('#wz-city').value;$('#wz-components').value=d.components||'';
     wiz.querySelectorAll('.wzcomp').forEach(function(c){
       c.checked=(d.components||'').split(',').indexOf(c.value)>=0;});
     wiz.querySelectorAll('.wz-credrow').forEach(function(r){r.remove();});
@@ -16251,25 +17166,24 @@ SETUP_JS = """
     if(d.deb_file&&d.deb_sha256){S.pkg={file:d.deb_file,sha:d.deb_sha256};
       $('#wz-deb').value=remoteHome()+'/'+d.deb_file;}
     passVis();
-    msg($('#wz-testres'),'','Deployment reopened - press Test the connection to '
-      +'continue; a bootstrap key already held for this name is found automatically.');
-    unlock(1);
+    unlock(); show(1,true);
+    msg($('#wz-testres'),'','Your saved answers are back. Press Next to carry on.');
   }
   function loadDeps(){
     fetch('/api/setup/deployments').then(function(r){return r.json();}).then(function(j){
       var deps=j.deployments||{},names=Object.keys(deps).sort();
       var el=document.getElementById('wz-deps');
       if(!names.length){el.hidden=true;return;}
-      el.innerHTML='';
+      el.innerHTML='<b class=wz-deps-h>Carry on where you left off</b>';
       names.forEach(function(n){
         var d=deps[n],b=document.createElement('div');b.className='wz-dep';
-        b.innerHTML='<span><b>'+esc(n)+'</b>'+(d.label?' \\u00b7 '+esc(d.label):'')
-          +'</span><span class=meta>saved '+esc((d.updated||'').replace('T',' ').slice(0,16))+'Z</span>'
+        b.innerHTML='<span><b>'+esc(n)+'</b>'+(d.label&&d.label!==n?' \\u00b7 '+esc(d.label):'')
+          +'</span><span class=meta>saved '+esc(d.updated?new Date(d.updated).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'earlier')+'</span>'
           +'<button type=button class=wzd-del title="Delete this deployment record">\\u00d7</button>';
         b.addEventListener('click',function(ev){
           if(ev.target.classList.contains('wzd-del')){
-            if(!confirm("Delete the deployment record '"+n+"'? The saved form goes; "
-              +"boxes, jobs and logs are untouched."))return;
+            if(!confirm("Forget the saved answers for '"+n+"'? "
+              +"The server itself is not touched."))return;
             J('/api/setup/deployment/delete',{name:n}).then(loadDeps);
             return;
           }
@@ -16287,23 +17201,116 @@ SETUP_JS = """
   wiz.querySelectorAll('.wzcomp').forEach(function(c){c.addEventListener('change',syncComps);});
   wiz.addEventListener('input',depSave);
   loadDeps();
-  unlock(1);
+
+  // ---- one screen at a time. Next says what is missing rather than sitting greyed out.
+  var STEPS=[].slice.call(wiz.querySelectorAll('.wz-step')), cur=1, going=false,
+      LI=[].slice.call(wiz.querySelectorAll('.wizsteps li')), nav=$('#wz-navres');
+  function used(n){return !(enrolOnly()&&(n===2||n===4||n===5));}
+  function step(n,by){do{n+=by;}while(n>1&&n<6&&!used(n));return n;}
+  function paint(){
+    var top=reach(), seen=0;
+    wiz.classList.toggle('enrolonly',enrolOnly());
+    LI.forEach(function(li,i){var k=i+1, b=li.firstElementChild;
+      li.hidden=!used(k); if(!li.hidden) b.firstElementChild.textContent=++seen;
+      li.className=k===cur?'on':k<cur?'done':'';
+      b.disabled=k>top&&k!==cur;
+      if(k===cur)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+    $('#wz-back').hidden=cur===1; $('#wz-next').hidden=cur===6;
+    wzGoLabel(); $('#wz-go').disabled=S.job||top<6;
+  }
+  function picked(id){var el=$('#'+id);return el.options[el.selectedIndex].textContent;}
+  function summary(){
+    var rows=[['Machine',S.target==='self'?'This computer':$('#wz-addr').value.trim()],
+      ['Short name',$('#wz-name').value.trim()],['Name handsets connect to',$('#wz-fqdn').value.trim()],
+      ['Who can reach it',picked('wz-profile')]];
+    if(!enrolOnly()){
+      var ex=[].map.call(wiz.querySelectorAll('.wzcomp:checked'),function(c){
+        return c.parentNode.querySelector('b').textContent;});
+      if($('#wz-console').checked)ex.push('Vantage console');
+      var who=[].map.call(wiz.querySelectorAll('.wzc-user'),function(i){return i.value.trim();}).filter(Boolean);
+      rows.splice(1,0,['TAK Server file',S.pkg?S.pkg.file:$('#wz-deb').value.trim()]);
+      rows.push(['Certificate',picked('wz-pubcert')],['Extras',ex.join(', ')||'None'],
+                ['Handsets',who.join(', ')||'None yet']);
+    }
+    $('#wz-sum').innerHTML=rows.map(function(r){
+      return '<div><dt>'+esc(r[0])+'</dt><dd>'+esc(r[1]||'Not given')+'</dd></div>';}).join('');
+  }
+  function show(n,quiet){
+    cur=n; msg(nav,'','');
+    STEPS.forEach(function(st,i){st.classList.toggle('on',i+1===n);});
+    if(n===2)loadLib();
+    if(n===6)summary();
+    paint();
+    if(!quiet){var l=STEPS[n-1].querySelector('legend');l.tabIndex=-1;l.focus({preventScroll:true});
+      wiz.scrollIntoView({block:'nearest'});}
+  }
+  function missing(n){
+    if(n===1){
+      if(!S.target) return ['wz-t-self','Choose a machine first.'];
+      if(!/^[a-z0-9-]{1,24}$/.test($('#wz-name').value.trim()))
+        return ['wz-name','Give it a short name: small letters, numbers and dashes, up to 24.'];
+      if(S.target==='remote'&&!$('#wz-addr').value.trim()) return ['wz-addr','Give its address.'];
+    }
+    if(n===2&&!fileOk()) return S.debOnBox?['wz-deb','Give the full path to the file, ending in .deb.']
+      :['wz-updeb','Choose the TAK Server file, or add one.'];
+    if(n===3){
+      var f=$('#wz-fqdn').value.trim();
+      if(!/^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$/.test(f))
+        return ['wz-fqdn','Give the name handsets connect to, in small letters, such as tak.example.org.'];
+      if(enrolOnly()) return null;
+      var pc=$('#wz-pubcert').value;
+      if(pc==='http'&&!$('#wz-email').value.trim()) return ['wz-email','Give an email address for expiry warnings.'];
+      if(pc==='supplied'&&!$('#wz-certpem').value.trim()) return ['wz-certpem','Paste the certificate.'];
+      if(pc==='supplied'&&!$('#wz-keypem').value.trim()) return ['wz-keypem','Paste its private key.'];
+      var gap=['wz-org','wz-orgunit','wz-country','wz-state','wz-city'].filter(function(id){return !$('#'+id).value.trim();})[0];
+      if(!gap&&!/^[A-Z]{2}$/.test($('#wz-country').value.trim())) gap='wz-country';
+      if(gap){$('#wz-certmore').open=true;
+        return [gap,gap==='wz-country'?'Give the country as two capital letters, such as GB.'
+          :'Fill in the details for its certificates.'];}
+    }
+    if(n===5){
+      var half=[].filter.call(wiz.querySelectorAll('.wz-credrow'),function(r){
+        return !r.querySelector('.wzc-user').value.trim()!==!r.querySelector('.wzc-group').value.trim();})[0];
+      if(half){half.querySelector('.wzc-group').focus();return [null,'Each person needs a callsign and a group.'];}
+      if(!$('#wz-passwrap').hidden&&!$('#wz-pass').value) return ['wz-pass','Type your operator password.'];
+    }
+    return null;
+  }
+  $('#wz-next').onclick=function(){
+    var m=missing(cur);
+    if(m){msg(nav,'error',m[1]); if(m[0])$('#'+m[0]).focus(); return;}
+    if(cur===1&&!S.tested){going=true; if(!S.busy)$('#wz-test').onclick(); return;}
+    show(step(cur,1));
+  };
+  $('#wz-back').onclick=function(){going=false;show(step(cur,-1));};
+  // a complaint goes as soon as the answer it was about changes
+  ['input','change','click'].forEach(function(t){wiz.querySelector('.wizmain').addEventListener(t,function(ev){
+    if(!ev.target.closest('.wiznav')&&!ev.target.closest('#wz-go'))msg(nav,'','');});});
+  LI.forEach(function(li,i){li.firstElementChild.onclick=function(){show(i+1);};});
+  wiz.addEventListener('wz-reach',function(){paint();
+    if(going&&cur===1&&S.tested){going=false;show(step(1,1));}});
+  wiz.querySelectorAll('.wz-ready').forEach(function(b){b.onclick=function(){
+    window.vantageFlow('provision',b.dataset.box);};});
+  unlock(); paint();
   /* 1.25.0: a build must never be invisible because the browser moved on. On load,
      find the newest setup job: reattach live to a running one, or show the last
      one's outcome and log. */
   fetch('/api/setup/last-job').then(function(rr){return rr.json();}).then(function(lj){
     if(!lj.job)return;
-    wiz.querySelectorAll('.wz-step').forEach(function(st,i){if(i===4)st.classList.remove('locked');});
     var r=$('#wz-runres');
     if(lj.status==='running'){
-      msg(r,'','Reattached: setup of '+esc(lj.target)+' started '+esc((lj.started||'').slice(11,16))+'Z is still running.');
+      show(6,true); $('#wz-sum').innerHTML='<div><dt>Building</dt><dd>'+esc(lj.target)+'</dd></div>';
+      msg(r,'','Still building '+lj.target+'.');
       watchJob(lj.job);
     }else{
       fetch('/api/job/'+lj.job).then(function(rr2){return rr2.json();}).then(function(j){
-        $('#wz-log').textContent=j.log||'';
-        var v=jobVerdict(j);
-        msg(r,v[0],'Last setup ('+esc(lj.target)+', '+esc((lj.started||'').replace('T',' ').slice(0,16))+'Z): '+v[1]);
-        showCreds(j);
+        var v=jobVerdict(j), p=document.getElementById('wz-last'), b=document.createElement('button');
+        p.textContent='Last time, '+lj.target+': '+v[1]+' '; p.hidden=false;
+        b.type='button'; b.className='lnk'; b.textContent='Show it';
+        b.onclick=function(){show(6,true); $('#wz-logbox').hidden=false; $('#wz-log').textContent=j.log||'';
+          $('#wz-sum').innerHTML='<div><dt>Last time</dt><dd>'+esc(lj.target)+'</dd></div>';
+          msg(r,v[0],v[1]); showCreds(j);};
+        p.appendChild(b);
       }).catch(function(){});
     }
   }).catch(function(){});
@@ -16348,17 +17355,26 @@ INFRATAK_JS = r"""
 
 DEPLOY_TABS_JS = """
 (function(){
-  var tabs=document.querySelectorAll('.dtab'); if(!tabs.length) return;
-  var flows=document.querySelectorAll('.dflow');
-  function show(fid){
-    var found=false;
-    flows.forEach(function(f){ var on=f.id==='flow-'+fid; f.hidden=!on; if(on) found=true; });
-    if(!found){ fid=tabs[0].dataset.flow; flows.forEach(function(f){ f.hidden=f.id!=='flow-'+fid; }); }
+  var flows=[].slice.call(document.querySelectorAll('.dflow')); if(!flows.length) return;
+  var tabs=document.querySelectorAll('.dtab');
+  function show(fid,box){
+    var opt=document.getElementById('deptarget');
+    if(box&&opt&&![].some.call(opt.options,function(o){return o.value===box;})) fid='new';
+    if(!document.getElementById('flow-'+fid)) fid='new';
+    flows.forEach(function(f){ f.hidden=f.id!=='flow-'+fid; });
     tabs.forEach(function(t){ t.classList.toggle('active', t.dataset.flow===fid); });
-    try{ history.replaceState(null,'','#'+fid); }catch(e){}
+    var sel=document.getElementById('deptarget');
+    if(fid==='provision'&&box&&sel) [].forEach.call(sel.options,function(o){ if(o.value===box) sel.value=box; });
+    try{ history.replaceState(null,'',location.pathname+location.search+'#'+fid); }catch(e){}
   }
+  window.vantageFlow=function(fid,box){ show(fid,box); window.scrollTo(0,0);
+    var h=document.querySelector('#flow-'+fid+' h1'); if(h){h.tabIndex=-1; h.focus({preventScroll:true});} };
+  document.querySelectorAll('[data-goflow]').forEach(function(b){
+    b.addEventListener('click',function(){ window.vantageFlow(b.dataset.goflow); });});
   tabs.forEach(function(t){ t.addEventListener('click',function(){ show(t.dataset.flow); }); });
-  show((location.hash||'').replace('#','') || tabs[0].dataset.flow);
+  // arriving from a server's own page: that server is the one to build
+  var m=/[?&]box=([^&]+)/.exec(location.search), box=m&&decodeURIComponent(m[1]);
+  show((location.hash||'').replace('#','') || (box?'provision':'new'), box);
 })();
 """
 
@@ -16375,11 +17391,13 @@ DEPLOY_JS = """
         log.textContent=j.log||'';log.scrollTop=log.scrollHeight;
         if(j.status==='running'){setst('run','Running on '+j.target+'\\u2026');return;}
         clearInterval(poll);btn.disabled=false;
-        if(j.status==='done'){setst('ok','Finished cleanly. Read the log, then enrol the server to the estate.');}
-        else{setst('err','Failed (rc '+j.rc+'). The last lines of the log say why.');}
+        if(j.status==='done'){setst('ok',dr.checked?'The practice run finished with no problems. Untick Practise first to build it.':'Finished. Your server is ready.');}
+        else{setst('err','It stopped (code '+j.rc+'). The last lines of the log say why.');}
       }).catch(function(){});
     },2500);
   }
+  var dr=f.querySelector('[data-k=dry_run]');
+  dr.addEventListener('change',function(){btn.textContent=dr.checked?'Practise the build':'Build this server';});
   f.addEventListener('submit',function(ev){
     ev.preventDefault();
     var inputs={},miss=null;
@@ -16390,7 +17408,8 @@ DEPLOY_JS = """
       if(el.required&&!v)miss=el.dataset.k;
     });
     if(miss){setst('err','Fill in '+miss+' first.');return;}
-    var tgt=document.getElementById('deptarget').value;
+    var tgt=document.getElementById('deptarget').value, dry=f.querySelector('[data-k=dry_run]');
+    if(!dry.checked&&!confirm('Build TAK Server on '+tgt+'? This cannot be undone.'))return;
     btn.disabled=true;log.textContent='';setst('run','Starting\\u2026');
     fetch('/api/action/provision-server',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({target:tgt,inputs:inputs,confirm:true})})
@@ -17182,7 +18201,7 @@ DEVICES_SYNC_JS = r"""
   setInterval(load, 5000);
   function linkForm(msg){
     dv.textContent=''; mv.textContent='';
-    mv.appendChild(el('p','meta','Link the box first. The form is under Handsets on this box, below.'));
+    mv.appendChild(el('p','meta','Link the server first, under Handsets that receive it.'));
     dv.appendChild(el('p','doct','This console is not linked to the box\u2019s handset service yet. '+
       'On the box, run  vd-ops config  and copy the URL and admin token here.'));
     if(msg){dv.appendChild(el('p','vd-err',msg));}
@@ -17311,12 +18330,12 @@ def render_sync(state):
     actually landed last time rather than what was intended. The mechanics of adding a
     console are still here, folded, because they are a once-per-box job."""
     age = age_seconds(state.get("generated_at", ""))
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     inst = load_instance()
-    doc = page_head("Sharing — " + inst["product_name"])
-    doc.append(header_html(state, ev, age, "sync", crumb="Sharing"))
+    doc = page_head("Sharing, " + inst["product_name"])
+    doc.append(header_html(state, ev, age, "sync"))
     doc.append("<main id=main class=wrap>")
     _pin = _load_json_list(PEERS_IN_FILE)
     _pout = _load_json_list(PEERS_OUT_FILE)
@@ -17333,22 +18352,22 @@ def render_sync(state):
             _packs.append({"name": f["name"], "path": f["path"], "kind": kind,
                            "bytes": f.get("bytes", 0)})
 
-    doc.append("<section id=syncpage aria-label='Sharing'><div class=ah>"
-               "<h2 class=title>Sharing</h2><span class=meta>"
-               f"This box holds the master copy of the Knowledge Vault: {len(_mine)} folder{'s' if len(_mine) != 1 else ''}, "
-               f"and {len(_packs)} pack{'s' if len(_packs) != 1 else ''} on the File store. Pair a box, then tick the folders "
-               "it should get. A box gets exactly what is ticked for it, and nothing else.</span></div>")
+    doc.append(subnav("sync") + page_top(
+        "Sharing", f"This machine holds the master copy: {len(_mine)} folder{'s' if len(_mine) != 1 else ''} of notes "
+        f"and {len(_packs)} pack{'s' if len(_packs) != 1 else ''}. Each server and handset gets what you tick for it, "
+        "and nothing else."))
+    doc.append("<section id=syncpage aria-label='Sharing'>")
 
     # ---- the engine's own account leads (Spec 010): rows with sources and times, or the
     # sentence for why it could not be read. Everything below it is the older transport.
-    doc.append("<h3 class=sync-h>Sharing on this box</h3>")
+    doc.append("<h2 class=sec-eye>Between servers</h2>")
     doc.append(render_sync_engine(state))
     _snap, _serr, _ = sync_snapshot()
     doc.append(render_sync_folders(state, _snap, _serr))
     doc.append(render_sync_progress(state))
 
     # ---- to devices: per deployment, tick the packs; the vault folder is fixed by name -------
-    doc.append("<h3 class=sync-h>What the handsets get</h3>")
+    doc.append("<h2 class=sec-eye>What handsets get</h2>")
     doc.append("<section id=vd-moves aria-label='What the handsets get'>"
                "<div class=cred-pkg-why>The handsets on a deployment get the vault folder of the same "
                "name, carried by the sharing on the box, plus every pack ticked here. A tick puts the "
@@ -17356,11 +18375,16 @@ def render_sync(state):
                "<div class=vd-body>Loading...</div></section>")
     doc.append("<script type=application/json id=store-packs>"
                + json.dumps(_packs).replace("<", "\\u003c") + "</script>")
-    doc.append("<h3 class=sync-h>Handsets on this box</h3>")
+    doc.append("<h2 class=sec-eye>Handsets that receive it</h2>")
     doc.append("<section id=vd-devices aria-label='Handsets on this box'>"
                "<div class=cred-pkg-why>The phones and tablets joined to this box. Enrol one with a QR "
                "code. Confirm it against the six-digit code the holder reads out. Revoke it when the "
                "deployment ends.</div>"
+               "<div class=vd-body>Loading...</div></section>")
+    doc.append("<h2 class=sec-eye>Packs shared now</h2>"
+               "<section id=store-share aria-label='Packs shared now'>"
+               "<div class=cred-pkg-why>Every handset on a deployment gets these on its next sync, "
+               "and keeps getting updates to them.</div>"
                "<div class=vd-body>Loading...</div></section>")
 
     doc.append("</section>")
@@ -17368,29 +18392,30 @@ def render_sync(state):
                "var(--fail);background:var(--panel)}.sync-finding{color:var(--fail);font-weight:600;margin:4px 0}"
                ".sync-rows{width:100%;border-collapse:collapse;margin:8px 0}.sync-rows th,.sync-rows td{text-align:left;"
                "padding:5px 8px;border-bottom:1px solid var(--line)}.sync-rows tr.alarm td{color:var(--fail);font-weight:600}"
-               ".sync-rows tr.conflict td{background:rgba(178,58,72,.08)}.sync-rows tr.unshared td{color:var(--muted)}"
+               ".sync-rows tr.conflict td{background:var(--fail-b)}.sync-rows tr.unshared td{color:var(--muted)}"
                ".sync-steps{margin:6px 0 10px 18px;padding:0}.sync-steps li{margin:3px 0}"
                ".sync-grid-wrap{overflow-x:auto;max-width:100%}"
                ".sync-grid th .press-res{display:block;max-width:26ch;white-space:normal;font-weight:400;font-size:.85em}"
                ".sync-verdict{font-weight:700;margin:4px 0 8px}.sync-support{margin:8px 0}.sync-support summary{cursor:pointer}"
                ".sync-support li{font-family:monospace;font-size:12px;word-break:break-all}.press-res{font-size:12px;margin-left:6px}"
                ".press-res.ok{color:var(--acc)}.press-res.fail{color:var(--fail)}.sync-finding.done{color:var(--muted);font-weight:400}"
-               ".sync-state{margin-right:4px}.s-up-to-date{color:var(--acc)}.s-catching-up{color:#B5B171}.s-not-connected,.s-identity-changed{color:var(--fail)}"
+               ".sync-state{margin-right:4px}.s-up-to-date{color:var(--acc)}.s-catching-up{color:var(--warn-ink)}.s-not-connected,.s-identity-changed{color:var(--fail)}"
                ".sync-grid input.sync-tick{width:20px;height:20px}.sync-holders{font-size:12px}"
                ".sync-grid th{vertical-align:top}.sync-grid th .sync-box{white-space:nowrap}"
                ".sync-grid th:first-child{width:22%}"
                ".sync-grid .sync-box{font-weight:700}.sync-grid .sync-id{font-family:monospace;font-size:11px}"
                ".sync-grid td.sync-cell{white-space:nowrap}.sync-grid .tick-row{display:inline-flex;gap:6px;align-items:center}"
                ".sync-grid .tick-note{font-size:12px}.sync-note{margin:4px 0}</style>")
-    doc.append("<style>.vd-code{font-family:monospace;font-size:40px;font-weight:700;"
+    doc.append("<style>.vd-code{font-size:40px;font-weight:700;"
                "margin:4px 0}.vd-in{display:block;margin:6px 0;padding:8px;min-width:260px}"
-               ".vd-card{margin:10px 0;padding:10px;border:1px solid #D2C78D;"
+               ".vd-card{margin:10px 0;padding:10px;border:1px solid var(--line);"
                "border-radius:8px}.vd-err{color:var(--fail);font-weight:600}"
-               ".vd-rev{color:#B23A48}.vd-payload{white-space:pre-wrap;word-break:break-all;"
+               ".vd-rev{color:var(--fail)}.vd-payload{white-space:pre-wrap;word-break:break-all;"
                "font-size:11px}.cred-qr{width:220px;height:220px;image-rendering:pixelated;"
                "background:#fff;padding:8px;border-radius:8px}</style>")
     doc.append(f"<script>{DEVICES_SYNC_JS}</script>")
     doc.append(f"<script>{SYNC_JS}</script>")
+    doc.append(f"<script>{STORE_SHARE_JS}</script>")
     doc.append(footer_html(state, acts))
     return "".join(doc)
 
@@ -17459,12 +18484,14 @@ def render_vault(state):
     """The vault viewer: tree on the left, rendered note (or editor) on the right, in the image
     of the standalone Vault Viewer. Management ops ride the same vault APIs."""
     age = age_seconds(state.get("generated_at", ""))
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
-    doc = page_head("Knowledge Vault — " + load_instance()["product_name"])
-    doc.append(header_html(state, ev, age, "vault", crumb="Knowledge Vault"))
-    doc.append("<main id=main class='wrap vv-wrap'>")
+    doc = page_head("Notes, " + load_instance()["product_name"])
+    doc.append(header_html(state, ev, age, "vault"))
+    doc.append("<main id=main class='wrap vv-wrap'>" + subnav("vault") + page_top(
+        "Notes", "What your team needs to know, in folders you can share with each server. "
+        "TAK calls this the Knowledge Vault."))
     # is the vault empty? then the templates lead; otherwise they fold away
     _vroot = store_resolve("", "vault")
     _empty = True
@@ -17482,13 +18509,11 @@ def render_vault(state):
         for k, o in VAULT_ONTOLOGIES.items())
     _example = ('{\n  "01 Orders": {\n    "Overview.md": "## Situation\\n"\n  },\n'
                 '  "02 Locations": {}\n}')
-    doc.append("<section id=vaultpage aria-label='Knowledge vault'>"
+    doc.append("<section id=vaultpage aria-label='Notes'>"
                "<details class=onto-wrap" + (" open" if _empty else "") + ">"
-               "<summary class=onto-sum>Start from a template <span class=meta>- scaffold "
-               "a folder structure with seed notes, ready to fill</span></summary>"
-               + ("<p class=doct>An empty vault is a blank page problem. Pick the shape "
-                  "that matches your work - folders and starter notes appear in the tree, "
-                  "and nothing you later write is ever overwritten.</p>" if _empty else "")
+               "<summary class=onto-sum>Start from a template</summary>"
+               + ("<p class=doct>Pick the one closest to your work. You get folders and starter notes "
+                  "to fill in, and nothing you have written is ever overwritten.</p>" if _empty else "")
                + "<div class=ontos>" + _cards + "</div>"
                "<details class=onto-custom><summary>Or bring your own structure</summary>"
                "<p class=meta>Paste folders and notes as JSON: folders are objects, notes "
@@ -17498,14 +18523,12 @@ def render_vault(state):
                "<div class=fedpop-act><button type=button class='onto-build cred-refresh'>"
                "Build this</button></div></details>"
                "<div class=onto-res></div></details>")
-    doc.append("<details class=kv-graph><summary class=onto-sum>Graph view "
-               "<span class='meta kv-scope'>scope: whole vault</span>"
-               "<span class=meta> - click a folder in the tree or the graph to drill in; "
-               "click the centre node to go up</span></summary>"
+    doc.append("<details class=kv-graph><summary class=onto-sum>See how notes link together "
+               "<span class='meta kv-scope'>scope: whole vault</span></summary>"
                "<div class=fedpop-act style='margin:6px 0 0'>"
                "<button type=button class='kv-graph-all cred-refresh'>Whole vault</button></div>"
                "<canvas class=kv-canvas height=440></canvas>"
-               "<div class=meta style='padding:0 2px 10px'>Click a note to open it. "
+               "<div class=meta style='padding:0 2px 10px'>Click a note to open it, a folder to look inside, or the centre to go back up. "
                "Link notes to each other by writing [[Note name]] inside them.</div>"
                "</details>")
     doc.append("<div class=vv-bar>"
@@ -17515,11 +18538,11 @@ def render_vault(state):
                "<input type=file class=vv-up hidden multiple></label>"
                "<span class=vv-locwrap>into <b class=vv-loc>(top level)</b></span>"
                "<span class=spacer></span>"
-               "<button type=button class='vv-edit st-edit' disabled>Edit</button>"
+               "<button type=button class='vv-edit cred-del' disabled>Edit</button>"
                "<button type=button class='vv-ren cred-del' disabled>Rename</button>"
                "<button type=button class='vv-mv cred-del' disabled>Move</button>"
                "<button type=button class='vv-dl cred-del' disabled>Download</button>"
-               "<button type=button class='vv-mp cred-refresh' disabled>Make mission pack</button>"
+               "<button type=button class='vv-mp cred-del' disabled>Make mission pack</button>"
                "<button type=button class='vv-del cred-del' disabled>Delete</button>"
                "</div>"
                "<div class=vv-renwrap hidden><label class=fl>New name "
@@ -17528,9 +18551,9 @@ def render_vault(state):
                "<div class='a-res vv-res' role=status></div>"
                "<div class=vv-panes>"
                "<nav class='vv-tree tree' aria-label='Vault tree'></nav>"
-               "<div class=vv-main><div class=vv-welcome>Select a note from the tree, or start "
-               "from a template above. Notes here are the estate's knowledge - a connected "
-               "agent reads them to answer questions about your operation.</div></div>"
+               "<div class=vv-main><div class=vv-welcome>Choose a note on the left, or start "
+               "from a template above. An AI assistant you connect can read these notes to "
+               "answer questions.</div></div>"
                "</div></section>")
     doc.append(f"<script>{VAULT_VIEW_JS}</script>")
     doc.append(footer_html(state, acts))
@@ -17545,7 +18568,7 @@ STORE_SHARE_JS = r"""
   function load(){fetch('/api/deployed/overview').then(function(r){return r.json().then(function(j){render(r.status,j);});}).catch(function(){render(0,{});});}
   function render(st,j){
     root.textContent='';
-    if(st!==200){root.appendChild(el('p','meta','Link the box on the Sync page (Devices section) to share packs to deployments.'));return;}
+    if(st!==200){root.appendChild(el('p','meta','Link a server under Handsets that receive it, above, to share packs.'));return;}
     var o=j.overview||{};
     var man=o.manifest||{};
     var any=false;
@@ -17582,13 +18605,13 @@ def render_store(state, area="store"):
     move, download and delete for pre-deployment prep and close-down, with every change carried
     outward by the vault's own sync exactly as if authored on this box by hand."""
     age = age_seconds(state.get("generated_at", ""))
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     vault = area == "vault"
-    title = "Knowledge Vault" if vault else "File store"
-    doc = page_head(f"{title} — " + load_instance()["product_name"])
-    doc.append(header_html(state, ev, age, area, crumb=title))
+    title = "Notes" if vault else "Files"
+    doc = page_head(f"{title}, " + load_instance()["product_name"])
+    doc.append(header_html(state, ev, age, area))
     doc.append("<main id=main class=wrap>")
     if vault:
         doc.append("<section id=storepage data-area=vault aria-label='Knowledge vault'>"
@@ -17619,20 +18642,17 @@ def render_store(state, area="store"):
                    "Build this</button></div></details>"
                    "<div class=onto-res></div></details>")
     else:
-        doc.append("<section id=storepage data-area=store aria-label='Filestore'><div class=ah>"
-                   "<h2 class=title>File store</h2><span class=meta>The console box's filestore for "
-                   "everything deployed when building and running a TAK server: install packages, "
-                   "mission packs, map packs, software for devices. Browse, upload, download, "
-                   "move and delete. Packages in <b>tak-server</b> are what the Deploy wizard "
-                   "installs.</span></div>")
+        doc.append(subnav("store") + page_top(
+            "Files", "Files for building servers and setting up handsets."))
+        names = json.dumps({k: v[0] for k, v in FOLDER_NAMES.items()})
+        doc.append(f"<section id=storepage data-area=store data-names='{html.escape(names)}' aria-label='Files'>")
+        later = []
         # Disconnected ingest: bring software in from a USB stick (the mirror of the USB
         # export). The console does the fiddly Linux part; files land where they belong.
-        doc.append(
-            "<details class=usb-import><summary>Import software from a USB stick</summary>"
-            "<div class=ui-body><p class=meta>For a <b>disconnected</b> admin box: insert a USB "
-            "stick and import software into the estate. TAK Server packages (<code>.deb</code>) "
-            "and CloudTAK/MediaMTX image tarballs (<code>.tar</code>) land in the library; device "
-            "apps (<code>.apk</code>, <code>.zip</code>) land on the device shelf.</p>"
+        later.append(
+            "<details class='usb-import more'><summary>Copy files from a USB stick</summary>"
+            "<div class=ui-body><p class=meta>For a console with no internet. Put the stick in this "
+            "machine, then scan it. Each file goes to the folder it belongs in.</p>"
             "<div class=ui-actions><button type=button class=ui-scan>Scan USB stick</button>"
             "<span class=ui-msg role=status></span></div><div class=ui-list></div></div></details>")
         # Device apps: mark which shelf build is current. /eud badges + lists it first.
@@ -17646,32 +18666,28 @@ def render_store(state, area="store"):
                 + ("Current ✓" if a['current'] else "Make current") + "</button></div>"
                 for a in apps)
         else:
-            ca_rows = ("<div class=meta>No apps on the software shelf yet. Upload one, or import "
-                       "from USB.</div>")
-        doc.append(
-            "<details class=cur-apps><summary>Device apps - mark the current version</summary>"
-            "<div class=ca-body><p class=meta>Mark which build on the software shelf is the "
-            "current one for devices. It shows badged <b>current</b> and listed first at "
-            "<a href='/eud'>/eud</a> - the new-release journey: upload the <code>.apk</code>, "
-            "mark it current, devices pull it over the closed network.</p>"
+            ca_rows = ("<div class=meta>No phone apps yet. Add one to the Phone apps folder.</div>")
+        later.append(
+            "<details class='cur-apps more'><summary>Choose which phone app version to offer first</summary>"
+            "<div class=ca-body><p class=meta>The one you choose is marked <b>current</b> and comes "
+            "first on the <a href='/eud'>phone download page</a>.</p>"
             f"<div class=ca-list>{ca_rows}</div></div></details>")
-        doc.append("<div class=eud-strip><div><b>Device downloads</b><span class=meta> "
-                   "phones and EUDs on the estate network browse <a href='/eud' "
-                   "id=eudlink>/eud</a> to pull software, mission packs and map packs - "
-                   "including the Deployed app itself. Read-only; scan the code to open it "
-                   "on a device.</span></div>"
+        later.insert(0, "<section class='card eud-strip'><div><h2>Get these on a phone</h2>"
+                   "<p>Scan the code on a phone that is on this network, or open "
+                   "<a href='/eud' id=eudlink>the phone download page</a>. It offers apps, maps and "
+                   "mission packs, and nothing on it can be changed from there.</p></div>"
                    "<img class=eud-qr src=/eud/qr.png alt='QR code for the device downloads "
-                   "page' onerror=\"this.replaceWith('QR needs qrencode on the console box')\">"
-                   "</div>")
+                   "page' onerror=\"this.replaceWith('The code needs qrencode installed on this machine')\">"
+                   "</section>")
     doc.append("<nav class=st-crumb aria-label=Breadcrumb></nav>")
     doc.append("<div class=st-folders></div>")
     doc.append("<div class=st-drop><input type=file class=st-pick hidden id=stpick multiple>"
                "<div class=lib-drop-in><b>Drag files here</b>, or "
                "<label for=stpick class=lib-link>choose files</label>, to add them to this folder. "
                + ("" if vault else
-                  "<label class=lib-archwrap>Package arch "
-                  "<select class=st-arch><option value=amd64>amd64</option>"
-                  "<option value=arm64>arm64 (Raspberry Pi)</option></select></label> ")
+                  "<label class=lib-archwrap>Made for "
+                  "<select class=st-arch><option value=amd64>Most servers (amd64)</option>"
+                  "<option value=arm64>Raspberry Pi (arm64)</option></select></label> ")
                + "<button type=button class='st-newfolder cred-del'>New folder</button>"
                + ("<button type=button class='st-newnote cred-del'>New note</button>" if vault else "")
                + "</div><progress class=st-bar max=100 hidden></progress></div>")
@@ -17698,118 +18714,139 @@ def render_store(state, area="store"):
                    "<textarea class=st-ed-text spellcheck=false></textarea></div>")
     if not vault:
         doc.append("<div class=st-fetch-wrap style='display:none'>"
-                   "<div class=lib-fetchrow><b>Fetch a package by URL</b> "
-                   "<span class=meta>the console downloads it (far faster than your uplink); a "
-                   "release behind a login is downloaded by hand and dragged in.</span>"
+                   "<div class=lib-fetchrow><b>Or get it from a web address</b> "
+                   "<span class=meta>The console downloads it itself. A file behind a sign-in, "
+                   "such as on tak.gov, has to be downloaded by hand and dragged in.</span>"
                "<div class=wz-acc-row style='margin-top:8px'>"
                "<input class='st-url cred-passinp' style='flex:1;min-width:280px' "
                "placeholder='https://\u2026/takserver_5.8-RELEASEnn_all.deb'>"
-                   "<button type=button class='st-fetch cred-refresh'>Fetch into tak-server</button>"
+                   "<button type=button class='st-fetch cred-refresh'>Download it here</button>"
                    "</div></div></div>")
     doc.append("<div class='a-res st-res' role=status></div>")
     doc.append("<pre class='deplog st-log'></pre>")
     doc.append("</section>")
     if not vault:
-        doc.append("<section id=store-share aria-label='Shared to deployments'><div class=ah>"
-                   "<h2 class=title>Shared to deployments</h2><span class=meta>"
-                   "Sharing a pack here is the standing decision: every device in that "
-                   "deployment receives it on its next sync, and keeps receiving updates "
-                   "to it. One-time downloads for device bootstrap stay on the /eud page."
-                   "</span></div>"
-                   "<style>.vd-card{margin:8px 0;padding:8px;border:1px solid #D2C78D;"
-                   "border-radius:8px}.vd-in{display:inline-block;margin:6px 8px 6px 0;"
-                   "padding:8px;min-width:200px}</style>"
-                   "<div class=vd-body>Loading...</div></section>")
+        doc.append("".join(later))
     doc.append(f"<script>{STORE_JS}</script>")
     if not vault:
-        doc.append(f"<script>{STORE_SHARE_JS}</script>")
         doc.append(f"<script>{USB_IMPORT_JS}</script>")
     doc.append(footer_html(state, acts))
     return "".join(doc)
 
 
 def render_deploy(state):
-    """Deploy a new TAK server from the console. The form drives vantage-tak-provision.sh on the
-    chosen box through the gated provision action: the script is pushed per-run and verified
-    twice, every parameter is validated on both sides, and the provisioner refuses to touch an
-    existing install. Dry run first is the doctrine, and the default."""
+    """Add a server: six short screens, one thing decided on each. The questions and the build
+    behind them are the same as they always were; what changed is that they are asked one at a
+    time, and the ones a machine does not need are not asked."""
     e = html.escape
     _di = load_instance()
     age = age_seconds(state.get("generated_at", ""))
-    ev = state.get("estate_result", "UNKNOWN")
+    ev = estate_verdict(state)
     cfg = load_actions_config()
     acts = enabled_actions(cfg)
     a = ACTIONS["provision-server"]
-    doc = page_head("Deploy — " + load_instance()["product_name"])
-    doc.append(header_html(state, ev, age, "deploy", crumb="Deploy"))
-    doc.append("<main id=main class=wrap>")
-    doc.append("<section aria-label='Deploy a TAK server'><div class=ah>"
-               "<h2 class=title>Deploy a TAK server</h2><span class=meta>Stands up a complete "
-               "MilUX TAK Server on a box the console manages: harden, dependencies, install, "
-               "database, PKI, CoreConfig, Let's Encrypt, start. The wizard below enrols a "
-               "new box for you and takes the TAK Server <code>.deb</code> you downloaded from "
-               "tak.gov. <b>Run the dry run first</b> - it prints every step "
-               "and changes nothing. A live TAK server on the box is refused, never "
-               "overwritten.</span></div>")
+    doc = page_head("Add a server, " + load_instance()["product_name"])
+    doc.append(header_html(state, ev, age, "deploy"))
+    doc.append("<main id=main class=wrap>" + subnav("deploy"))
     if "provision-server" not in acts:
-        doc.append("<div class=meta style='margin-top:8px'>This console cannot build "
-                   "other boxes yet: the provision action is not switched on. On a standard "
-                   "install it is on by default; if you removed it, re-run the installer.</div>")
+        doc.append(page_top("Add a server") + "<section class=card><p>This console may not build servers: that "
+                   "action is off. Turn on Provision TAK server under "
+                   "<a href='/settings#set-actions'>What this console may do</a> in Settings.</p></section>")
         doc.append(footer_html(state, acts))
         return "".join(doc)
 
-    # the library lives on its own page now; the wizard's step 2 picks from it inline
-    doc.append("<p class=doct>Packages come from the <a href='/store'>Store</a> - upload or "
-               "fetch releases there. The wizard below picks from what is on the shelf.</p>")
-
-    # top-of-page flow launchers: pick a flow rather than scroll one long page
-    dflows = [("new", "Build a new server"), ("provision", "Provision an enrolled box")]
+    labels = {t.get("name"): t.get("label") or t.get("name") for t in state.get("targets", [])}
+    waiting = [t for t in state.get("targets", []) if tile_awaiting(t) and t.get("name") in (cfg.get("targets") or {})
+               and not build_href(t).endswith("self=1")]
+    has_tak = os.path.isdir("/opt/tak")
+    dflows = [("new", "Add a server"), ("provision", "Build on a connected server")]
     if "provision-infratak" in acts:
-        dflows.append(("infratak", "Deploy infra-TAK"))
-    doc.append("<div class=dflow-tabs role=tablist>"
+        dflows.append(("infratak", "Build with infra-TAK"))
+    doc.append("<div class=dflow-tabs>"
                + "".join(f"<button type=button class=dtab data-flow='{fid}'>{e(lbl)}</button>"
                          for fid, lbl in dflows) + "</div>")
     doc.append("<div class=dflow id=flow-new>")
-
-    # ---- the setup wizard: a NEW box, end to end ----
-    doc.append("<h2 class=sec-eye>Set up a new box</h2>"
-               "<p class=doct>Everything from the browser: prove access, choose or upload the "
-               "TAK package, describe the server, name the first users, run. The bootstrap key "
-               "is used for this setup only and destroyed at the end, whatever happens.</p>")
+    doc.append(page_top("Add a server", "Nothing is built until you press the button on the last screen."))
     doc.append("<div id=wz-deps class=wz-deps hidden></div>")
-    doc.append("<div id=wizard>")
-    doc.append("<fieldset class='wz-step depcard'><legend>1 · The box, and how to reach it</legend>"
-               # Spec 007: the pre-install planner emits one line carrying everything an
-               # operator has already decided. Retyping it here is where the wrong value
-               # gets in - a kit LAN address went into this form when a VPN address was
-               # needed, because both were true of the same box. It carries settings only,
-               # never a secret, and what it decodes is shown before anything is saved.
+    doc.append("<p id=wz-last class=estline hidden></p>")
+    steps = ("Machine", "TAK Server file", "Name and certificate", "Extras", "Handsets", "Check and build")
+    doc.append("<div id=wizard class=wiz><ol class=wizsteps aria-label='Steps'>"
+               + "".join(f"<li><button type=button data-step={i}><b>{i}</b><span>{e(t)}</span></button></li>"
+                         for i, t in enumerate(steps, 1)) + "</ol><div class='card wizmain'>")
+
+    # 1 - the machine
+    doc.append("<fieldset class='wz-step depcard on'><legend>Which machine will it run on?</legend>"
                # Which machine is being built is the first decision, and it used to be a
                # button buried BELOW the plan box, in the input column. Pasting a plan and
                # then pressing it silently overwrote everything the plan had just filled in.
                # It is a choice now, made before anything is typed, and each option says
                # which machine it means in plain words.
-               "<div class=wz-target role=group aria-label='Which machine are you building'>"
-               "<div class=wz-target-q>Which machine are you building?</div>"
-               "<div class=wz-target-opts>"
-               "<button type=button id=wz-t-remote class='wz-tbtn on'>"
-               "<b>Another box</b><span>a machine somewhere else. You give its address and "
-               "the console reaches it over SSH.</span></button>"
-               "<button type=button id=wz-t-self class=wz-tbtn>"
-               "<b>This computer</b><span>the machine this console runs on becomes the "
-               "server. No address, no keys to place.</span></button>"
-               "</div><div id=wz-targetres class=a-res role=status></div>"
-               "<p class=wz-target-note>Choosing here only fills the form in. Nothing is "
-               "built until you press the button at step 5.</p></div>"
+               "<div class=wz-target role=group aria-label='Which machine will it run on?'>"
+               + "".join("<button type=button class='ch wz-ready' data-box='" + e(str(t.get("name")))
+                         + "'><i></i><span><b>" + e(str(t.get("label") or t.get("name")))
+                         + "</b><span>Already connected and ready to build.</span></span></button>"
+                         for t in waiting)
+               + f"<button type=button id=wz-t-self class=ch data-tak={1 if has_tak else 0}><i></i>"
+               "<span><b>This computer</b><span>"
+               + ("TAK Server is already on it. Vantage can look after it as it is."
+                  if has_tak else "The machine this console runs on becomes the server.")
+               + "</span></span></button>"
+               "<button type=button id=wz-t-remote class=ch><i></i>"
+               "<span><b>Another machine</b><span>You give its address, and this console reaches it "
+               "over SSH.</span></span></button>"
+               "<div id=wz-targetres class=a-res role=status></div></div>"
+               "<div id=wz-names class=wz-sub hidden>"
+               "<label class=fl><span class=fl-t>Short name"
+               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The short name this box is known by inside the console: its page, its actions, its history. Lower case, no spaces. It never leaves this estate and devices never see it.</div>"
+               "<input id=wz-name maxlength=24 placeholder='dev-cloud'>"
+               "<span class=hint>Small letters, numbers and dashes, such as main-tak. Vantage uses it to tell servers apart.</span></label>"
+               "<label class=fl><span class=fl-t>Name shown on screen"
+               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The name a person reads on the board. Say what the box is for, not where it sits, because that is what tells two similar boxes apart at a glance.</div>"
+               "<input id=wz-label maxlength=40 placeholder='Dev TAK'>"
+               "<span class=hint>Say what it is for.</span></label>"
+               "</div><div id=wz-remote class=wz-sub hidden>"
+               "<label class=fl><span class=fl-t>Address"
+               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Where this console reaches the box from where the console is running. If they meet over a VPN, that is the VPN address, not the one on the box's own LAN. Get this wrong and the build fails at phase 1 of 5, before anything is installed.</div>"
+               "<input id=wz-addr placeholder='203.0.113.7 or host.example'>"
+               "<span class=hint>Its IP address or host name, as this console reaches it.</span></label>"
+               "<label class=fl><span class=fl-t>Sign-in name"
+               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The account enrolment logs in as. It must be root or hold passwordless sudo: an ordinary account that prompts for a password is refused, because nothing is watching to type it. On a provider's cloud box this is usually root.</div>"
+               "<input id=wz-user value='root'>"
+               "<span class=hint>root, or a user who can run sudo without a password.</span></label>"
+               "<div class=wz-access><b>Let this console in, once</b>"
+               "<p class=meta>It uses a key for this setup only, and destroys it at the end.</p>"
+               "<div class=wz-acc-row><button type=button id=wz-genkey class=cred-refresh>"
+               "Make a key</button><span class=meta>You get one command to run on that machine</span></div>"
+               "<div id=wz-pubwrap hidden><code class=wz-pub id=wz-pub></code>"
+               "<div class=meta id=wz-pubhint></div>"
+               "<code class=wz-pub id=wz-pubcmd></code>"
+               "<div class=wz-acc-row><button type=button id=wz-copycmd class=cred-dl>"
+               "Copy the command</button><span class=meta>Run it on that machine, then press Test the connection.</span></div></div>"
+               "<div class=wz-acc-row><label class=cred-dl>Upload a private key"
+               "<input type=file id=wz-upkey hidden></label>"
+               "<button type=button id=wz-pastekey class=cred-dl>Paste a private key</button>"
+               "<span class=meta>Or use a key that already opens it. Your copy is destroyed once it is stored</span></div>"
+               "<div id=wz-pastewrap hidden><textarea id=wz-keytext class=wz-keytext "
+               "spellcheck=false autocomplete=off "
+               "placeholder='-----BEGIN OPENSSH PRIVATE KEY-----'></textarea>"
+               "<div class=wz-acc-row><button type=button id=wz-adoptkey class=cred-refresh>"
+               "Adopt the pasted key</button><span class=meta>passphrase-protected keys are "
+               "refused; the box needs the plain key</span></div></div>"
+               "</div><div class=wz-acc-row><button type=button id=wz-test class=btn>"
+               "Test the connection</button></div></div>"
+               "<div id=wz-keyres class=a-res role=status></div>"
+               "<div id=wz-testres class=a-res role=status></div>"
+               "<label class=depdry><input type=checkbox id=wz-enrolonly> "
+               "<span>TAK Server is already running on it. Add it without building anything.</span></label>"
+               "<details class=more id=wz-planbox><summary>I have a build plan to paste</summary>"
                "<div class=wz-plan>"
-               "<label class=fl><span class=fl-t>Paste your build plan, if you made one"
+               "<label class=fl><span class=fl-t>Paste the plan"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The planner ends with a one-line code holding every answer you gave it. Paste it here and steps 1 to 4 fill themselves in. It carries configuration only: no password, no key, no certificate, so it is safe to send down a phone or paste into a chat.</div>"
                ""
                "<input id=wz-plan placeholder='VANTAGE-PLAN-1...' autocomplete=off></label>"
                "<div class=wz-acc-row><button type=button id=wz-planapply class=cred-refresh>"
-               "Fill the form from this plan</button><span class=meta>from the pre-install "
-               "planner. Settings only - it carries no password or key. Nothing is saved "
-               "until you press the button at step 5.</span></div>"
+               "Fill the form from this plan</button><span class=meta>It carries settings only, never a "
+               "password or a key.</span></div>"
                # An operator can reach this page never having heard of the planner, and
                # the paste box alone does not tell them one exists. The planner ships in
                # every release, so this console serves its own copy: a box with no route
@@ -17820,102 +18857,43 @@ def render_deploy(state):
                "<a href='/planner' target=_blank rel=noopener>Open the build planner</a>"
                " &middot; <a href='/planner?download=1' download='vantage-planner.html'>"
                "download it</a> to use on a machine with no console.</p>"
-               "<div id=wz-planres class=a-res role=status></div></div>"
-               # This was a RED button sitting directly above the fields the operator types
-               # into, in the same column, and the only other red control on the page besides
-               # "Build the server for real". A mis-click while tabbing between fields targets
-               # a different server entirely. It is a shortcut, not an action: it fills the
-               # form in. So it reads as one now, out of the input column and in the plan
-               # strip where the other "fill this in for me" control already lives.
-               # (the old mid-form "use this box" button lived here; it is the chooser above now)
-               "<label class=fl><span class=fl-t>Estate name"
-               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The short name this box is known by inside the console: its page, its actions, its history. Lower case, no spaces. It never leaves this estate and devices never see it.</div>"
-               "<input id=wz-name maxlength=24 placeholder='dev-cloud'>"
-               "<span class=hint>short, [a-z0-9-] - how the console will know the box</span></label>"
-               "<label class=fl><span class=fl-t>Label"
-               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The name a person reads on the board. Say what the box is for, not where it sits, because that is what tells two similar boxes apart at a glance.</div>"
-               "<input id=wz-label maxlength=40 placeholder='Dev TAK'>"
-               "<span class=hint>the human name shown on the console</span></label>"
-               "<label class=fl><span class=fl-t>Address"
-               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Where this console reaches the box from where the console is running. If they meet over a VPN, that is the VPN address, not the one on the box's own LAN. Get this wrong and the build fails at phase 1 of 5, before anything is installed.</div>"
-               "<input id=wz-addr placeholder='203.0.113.7 or host.example'>"
-               "<span class=hint>IP or hostname the console can reach over SSH</span></label>"
-               "<label class=fl><span class=fl-t>Admin user"
-               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The account enrolment logs in as. It must be root or hold passwordless sudo: an ordinary account that prompts for a password is refused, because nothing is watching to type it. On a provider's cloud box this is usually root.</div>"
-               "<input id=wz-user value='root'>"
-               "<span class=hint>root, or a passwordless-sudo user</span></label>"
-               # The three labels used to describe where a box LIVES, while the profiles
-               # actually assert what a box RUNS - twelve services and six tilesets separate
-               # "deployable kit" from the other two. An operator who knew the product could
-               # not tell them apart, and picked the one whose words matched his deployment
-               # rather than his service list, which would have reported a dozen absent
-               # things as unhealthy. Say what each one expects to find, because that is
-               # what it checks.
-               # The explainer sits OUTSIDE the label. .fl sets text-transform:uppercase and
-               # every child opts out one by one, so a div in there came out shouting in full
-               # caps. It is better HTML out here too: a block of prose is not part of a label.
-               # TWO profiles, because only one thing here is a profile question: is this
-               # box reachable from the internet? That decides the firewall expectation and
-               # the certificate expectation, and those two flags moved together in all
-               # three old profiles. Everything else - services, ports, tilesets - is what
-               # the box CARRIES, which is the loadout's job, and apply_loadout() already
-               # replaces the profile's lists wholesale when a box declares one.
-               # "Deployable kit" was a third profile only because this wizard offered two
-               # of the eight components the provisioner can install, so a bundle had to
-               # stand in for a kit. Step 3 now offers all eight, so it does not.
-               # The checker keeps 'deployed' for boxes already declaring it, exactly as it
-               # keeps 'nuc'. It is simply no longer offered for a new build.
-               "<label class=fl><span class=fl-t>Health profile"
-               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>What this box is expected to be running, which is what the checker judges it against. Pick by the job it does, not where it lives. Choosing a kit profile for a box that carries only TAK Server reports a dozen absent services as faults.</div>"
-               "<select id=wz-profile>"
-               "<option value=cloud>Public server - anyone can reach it over the "
-               "internet</option>"
-               "<option value=firmbase selected>Private server - only your own people can "
-               "reach it</option></select></label>"
-               "<div class=wz-profx id=wz-profx></div>"
-               "<div class=wz-access><b>Bootstrap access</b> - used once, then destroyed:"
-               "<div class=wz-acc-row><button type=button id=wz-genkey class=cred-refresh>"
-               "Generate a key</button><span class=meta>the console mints a keypair and shows "
-               "you the public half to place on the box</span></div>"
-               "<div id=wz-pubwrap hidden><code class=wz-pub id=wz-pub></code>"
-               "<div class=meta id=wz-pubhint></div>"
-               "<code class=wz-pub id=wz-pubcmd></code>"
-               "<div class=wz-acc-row><button type=button id=wz-copycmd class=cred-dl>"
-               "Copy the command</button><span class=meta>run it on the box - its own "
-               "keyboard, or any session you already have. It is the only terminal step "
-               "in this journey; press Test when it is done.</span></div></div>"
-               "<div class=wz-acc-row><label class=cred-dl>Upload a private key"
-               "<input type=file id=wz-upkey hidden></label>"
-               "<button type=button id=wz-pastekey class=cred-dl>Paste a private key</button>"
-               "<span class=meta>provide one that already reaches the box - a file, or pasted "
-               "from a password manager; either way it is adopted into a root-only store and "
-               "the copy you sent is shredded</span></div>"
-               "<div id=wz-pastewrap hidden><textarea id=wz-keytext class=wz-keytext "
-               "spellcheck=false autocomplete=off "
-               "placeholder='-----BEGIN OPENSSH PRIVATE KEY-----'></textarea>"
-               "<div class=wz-acc-row><button type=button id=wz-adoptkey class=cred-refresh>"
-               "Adopt the pasted key</button><span class=meta>passphrase-protected keys are "
-               "refused; the box needs the plain key</span></div></div>"
-               "<div id=wz-keyres class=a-res role=status></div></div>"
-               "<div class=fedpop-act><button type=button id=wz-test class='a-go confirm'>"
-               "Test the connection</button></div>"
-               "<div id=wz-testres class=a-res role=status></div></fieldset>")
-    doc.append("<fieldset class='wz-step depcard locked'><legend>2 · The TAK package</legend>"
-               "<div class=wz-lib id=wz-lib><div class=cred-empty>Prove access first.</div></div>"
-               "<div class=wz-acc-row><label class=cred-dl>Upload a .deb to the library"
-               "<input type=file id=wz-updeb accept=.deb hidden></label>"
-               "<select id=wz-arch><option value=amd64>amd64</option>"
-               "<option value=arm64>arm64 (e.g. Raspberry Pi)</option></select>"
+               "</details><div id=wz-planres class=a-res role=status></div></fieldset>")
+
+    # 2 - the TAK Server file
+    doc.append("<fieldset class='wz-step depcard locked'><legend>Choose the TAK Server file</legend>"
+               "<p class=meta>It is the <code>.deb</code> from <a href='https://tak.gov' target=_blank "
+               "rel=noopener>tak.gov</a>, which needs a free account. Files you add here are kept under "
+               "Knowledge, Files.</p>"
+               "<div class=wz-lib id=wz-lib><div class=cred-empty>Looking for files&hellip;</div></div>"
+               "<div class=wz-acc-row><label class='btn wz-filebtn'>Add a file"
+               "<input type=file id=wz-updeb accept=.deb class=sr-only></label>"
+               "<label class=wz-archlab>Made for <select id=wz-arch><option value=amd64>most servers (amd64)</option>"
+               "<option value=arm64>Raspberry Pi (arm64)</option></select></label>"
                "<progress id=wz-upbar max=100 hidden></progress></div>"
                "<div id=wz-upres class=a-res role=status></div>"
-               "<label class=depdry><input type=checkbox id=wz-onbox> The .deb is already on "
-               "the box - skip the push and use the path in step 3</label></fieldset>")
-    doc.append("<fieldset class='wz-step depcard locked'><legend>3 · The server</legend>"
-               "<label class=fl><span class=fl-t>Server FQDN"
+               "<label class=depdry><input type=checkbox id=wz-onbox> <span>The file is already on that "
+               "machine</span></label><div id=wz-debwrap class=wz-sub hidden>"
+               "<label class=fl><span class=fl-t>Where the file is on that machine"
+               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Use this only when the TAK Server package is already sitting on the box and you do not want it sent again. Leave it empty and the package chosen in step 2 is pushed.</div>"
+               "<input id=wz-deb placeholder='/root/takserver.deb'>"
+               "<span class=hint>The full path, ending in .deb.</span></label>"
+               "</div></fieldset>")
+
+    # 3 - name and certificate
+    more_open = "" if all(_di[k] for k in ("org", "org_unit", "country", "state", "city")) else " open"
+    doc.append("<fieldset class='wz-step depcard locked'><legend>Name and certificate</legend>"
+               "<label class=fl><span class=fl-t>Who can reach it?"
+               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>What this box is expected to be running, which is what the checker judges it against. Pick by the job it does, not where it lives. Choosing a kit profile for a box that carries only TAK Server reports a dozen absent services as faults.</div>"
+               "<select id=wz-profile>"
+               "<option value=cloud>Anyone, over the internet</option>"
+               "<option value=firmbase selected>Only our own people, over our network or VPN</option></select></label>"
+               "<div class=wz-profx id=wz-profx></div>"
+               "<label class=fl><span class=fl-t>Name handsets connect to"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The name devices connect to, and the name written into the server's certificate. They have to match or every handset refuses it. On a box with a public address this must already resolve to it, or the certificate stage cannot prove the name.</div>"
                "<input id=wz-fqdn placeholder='tak.example.org' required>"
-               "<span class=hint>must already resolve to the box for Let's Encrypt</span></label>"
-               "<label class=fl><span class=fl-t>Publicly trusted certificate"
+               "<span class=hint>For an automatic certificate, this name must already point at the server.</span></label>"
+               "<div class='nobuild wz-sub'>"
+               "<label class=fl><span class=fl-t>Certificate"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>This decides whether joining a device is one scan. Get one automatically when the box answers on the public internet on port 80. Supply your own when you obtained one some other way, which is the only route for a box behind a router. Choose none and the box signs its own, and every device must be given this estate's authority first.</div>"
                ""
                "<select id=wz-pubcert>"
@@ -17938,26 +18916,30 @@ def render_deploy(state):
                "<textarea id=wz-keypem rows=4 spellcheck=false autocomplete=off "
                "placeholder='-----BEGIN PRIVATE KEY-----'></textarea>"
                "<span class=hint>The key that goes with it. Written to the box and "
-               "readable only by root. Renewing it stays with you.</span></label></div>"
+               "readable only by root. Renewing it stays with you.</span></label>"
+               "</div>"
+               # no email is asked for where nobody will write to it
                "<label class=fl id=wz-emailwrap><span class=fl-t>Email for expiry warnings"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Where the certificate authority writes when a certificate is close to expiring and renewal has not happened. It goes to them, not to us.</div>"
                ""
                "<input id=wz-email placeholder='ops@example.org'>"
-               "<span class=hint>where the certificate authority sends renewal "
-               "reminders</span></label>"
+               "<span class=hint>The certificate authority writes here before it runs out.</span></label>"
+               "</div>"
+               f"<details class='more nobuild' id=wz-certmore{more_open}><summary>Details written into its "
+               "certificates</summary><div class=wz-sub>"
                f"<label class=fl><span class=fl-t>Organisation"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Written into the certificates this box issues, and shown when anyone inspects one. Your organisation's name, not the box's.</div>"
                f"<input id=wz-org value='{e(_di['org'])}' placeholder='e.g. Acme Defence' required></label>"
-               f"<label class=fl><span class=fl-t>Org unit"
+               f"<label class=fl><span class=fl-t>Unit or team"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The part of the organisation this estate belongs to. It shows up in the certificate subject and in TAK's own logs, so make it something you would recognise there.</div>"
                f"<input id=wz-orgunit value='{e(_di['org_unit'])}' placeholder='e.g. Operations' required></label>"
-               f"<label class=fl><span class=fl-t>Country"
+               f"<label class=fl><span class=fl-t>Country code"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Two letters, the ISO code. GB for the United Kingdom, not UK: a wrong code is accepted here and looks wrong for the life of every certificate this box signs.</div>"
                f"<input id=wz-country value='{e(_di['country'])}' maxlength=2 placeholder='e.g. GB' required></label>"
-               f"<label class=fl><span class=fl-t>State/county"
+               f"<label class=fl><span class=fl-t>County"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The county or state in the certificate subject. Anything readable; it is not checked against anything.</div>"
                f"<input id=wz-state value='{e(_di['state'])}' placeholder='e.g. Hampshire' required></label>"
-               f"<label class=fl><span class=fl-t>City"
+               f"<label class=fl><span class=fl-t>Town or city"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>The town in the certificate subject. Anything readable; it is not checked either.</div>"
                f"<input id=wz-city value='{e(_di['city'])}' placeholder='e.g. Andover' required></label>"
                "<label class=fl><span class=fl-t>Certificate password (optional)"
@@ -17965,22 +18947,13 @@ def render_deploy(state):
                "<input id=wz-capass "
                "type=password maxlength=64 autocomplete=off "
                "placeholder='blank = strong generated one'>"
-               "<span class=hint>typed into devices when importing certificates; simple "
-               "is fine for an experimental build</span></label>"
-               "<label class=fl><span class=fl-t>.deb path on the box"
-               "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span><div class='fl-tip' hidden>Use this only when the TAK Server package is already sitting on the box and you do not want it sent again. Leave it empty and the package chosen in step 2 is pushed.</div>"
-               "<input id=wz-deb placeholder='/root/takserver.deb'>"
-               "<span class=hint>filled from the library selection; edit only for an "
-               "already-on-box package</span></label>"
-               # All EIGHT the provisioner can install, not the two that were offered.
-               # What is ticked here is also what the box DECLARES it carries: enrolment
-               # seeds /etc/tak-health.d/loadout.conf from this list and the checker narrows
-               # its expectations to exactly it. Offering two of eight is what made a
-               # "deployable kit" profile necessary in the first place.
-               "<div class='fl wz-comps-wrap'><span class=wz-comp-t>What this box carries</span>"
-               "<span class=hint>Tick what the build should install. The box declares "
-               "exactly this, and its health checks then expect exactly this - no more, no "
-               "less. Changeable later from the box's own page.</span>"
+               "<span class=hint>Typed into a handset when it imports a certificate.</span></label>"
+               "</div></details></fieldset>")
+
+    # 4 - extras
+    doc.append("<fieldset class='wz-step depcard locked'><legend>Add anything extra?</legend>"
+               "<p class=meta>None of these is needed. You can add them later from the server's own page.</p>"
+               "<div class='fl wz-comps-wrap'>"
                "<div class=wz-comps>"
                # Generated from COMPONENTS, not written out again: these eight cards were a
                # second copy of the list and had drifted to use-case labels with the product
@@ -17989,86 +18962,59 @@ def render_deploy(state):
                    f"<label class=wz-comp><input type=checkbox class=wzcomp value={e(tok)}>"
                    f"<span><b>{e(name)}</b><small>{e(purpose)}</small></span></label>"
                    for tok, name, purpose, _tech, in_wizard in COMPONENTS if in_wizard)
-               + "</div><input type=hidden id=wz-components value=''></div></fieldset>")
-    doc.append("<fieldset class='wz-step depcard locked'><legend>4 · First users (optional)</legend>"
-               "<p class=meta>Each row mints an enrolment credential once the server is up: a QR "
-               "for ATAK and an iTAK line, downloadable at the end and re-downloadable later "
-               "from the box's Credentials panel.</p>"
+               + "</div><input type=hidden id=wz-components value=''></div>"
+               "<div class=wz-runopts>"
+               "<label class='depdry runopt'><input type=checkbox id=wz-console checked> "
+               "<span><b>Put a Vantage console on it too</b><br>Whoever is beside the machine can then look "
+               "after it without this console.</span></label>"
+               "<label class='depdry runopt'><input type=checkbox id=wz-kiosk> "
+               "<span><b>Show that console on its own screen</b><br>For a machine with a screen: it starts "
+               "up showing the console, not a text login.</span></label>"
+               "</div></fieldset>")
+
+    # 5 - handsets
+    doc.append("<fieldset class='wz-step depcard locked'><legend>Who will connect first?</legend>"
+               "<p class=meta>Each person here gets a code to scan when the build finishes. You can skip "
+               "this and add handsets later.</p>"
                "<div id=wz-creds></div>"
-               "<div class=wz-acc-row><button type=button id=wz-addcred class=cred-dl>+ Add a "
-               "user</button></div>"
-               # This used to sit inside the button row, so it landed against the "+ Add a
-               # user" button and lined up under the remove column of the rows above, with
-               # nothing saying what it was for. It is its own block now, below the rows it
-               # belongs to, and it says why it is being asked.
+               "<div class=wz-acc-row><button type=button id=wz-addcred class=btn>Add a person</button></div>"
                "<div class=wz-mintgate id=wz-passwrap hidden>"
                "<label class=fl for=wz-pass><span class=fl-t>Operator password <b class=req>required</b>"
                "<button type='button' class='qi' aria-expanded='false' aria-label='Why this is asked'>i</button></span>"
                "<div class='fl-tip' hidden>This is your console password, and it is asked for here because minting a credential means signing a certificate with this box's own authority. Nothing is signed without it. Add no users above and you are not asked at all.</div></label>"
                "<input type=password id=wz-pass autocomplete=current-password "
                "placeholder='your operator password'>"
-               "<p class=meta>Needed to mint the certificates. Each user above gets an "
-               "enrolment credential that is a certificate signed by this box's own "
-               "certificate authority, and signing is what your password releases. Add no "
-               "users and you are not asked for it.</p></div></fieldset>")
-    doc.append("<fieldset class='wz-step depcard locked'><legend>5 · Run</legend>"
-               # Four options, two by two. Each option's text is one <span>: the label and
-               # its explanation are a single run of prose, and any layout that treats them
-               # as two boxes tears the sentence in half.
-               "<div class=wz-runopts>"
-               "<label class='depdry runopt'><input type=checkbox id=wz-kiosk> "
-               "<span><b>Boot this box into its console</b> - for a box with a screen. It "
-               "powers on into a full-screen browser showing its own console, instead "
-               "of a text login. The plan ticks this for you if you said the box has a "
-               "screen.</span></label>"
-               "<label class='depdry runopt'><input type=checkbox id=wz-console checked> "
-               "<span><b>Install a console on this box</b> - a self-manage Vantage console "
-               "(the same version this one runs), so whoever logs into the box can manage it "
-               "locally: certificates, software, its own health. Recommended for every "
-               "box.</span></label>"
-               "<label class='depdry runopt'><input type=checkbox id=wz-dry> "
-               "<span><b>Dry run</b> - prints every step, changes nothing on the box beyond "
-               "enrolment. Tick it to preview a build before running one for "
-               "real.</span></label>"
-               "<label class='depdry runopt'><input type=checkbox id=wz-enrolonly> "
-               "<span><b>Enrol only</b> - the server already runs (yours, or a build you "
-               "inherited). Adds it to the estate for monitoring and gated management; "
-               "installs no software. Steps 2 and 3 are ignored beyond the FQDN.</span>"
-               "</label>"
-               "</div>"
-               "<div class=fedpop-note>Enrols the box to the estate, pushes the package, "
-               "provisions TAK Server, mints the first users, then destroys the bootstrap "
-               "key.</div>"
-               "<div class=fedpop-act><button type=button id=wz-go class='a-go confirm'>"
-               "Set up the server</button></div>"
+               "<p class=meta>Your password signs their certificates."
+               "</p></div></fieldset>")
+
+    # 6 - check and build
+    doc.append("<fieldset class='wz-step depcard locked'><legend>Check and build</legend>"
+               "<dl class='facts wz-sum' id=wz-sum></dl>"
+               "<p class='meta nobuild' id=wz-about>A build takes 20 to 30 minutes. You can leave this page "
+               "and come back. A machine that already has TAK Server on it is refused, never overwritten.</p>"
+               "<label class='depdry nobuild'><input type=checkbox id=wz-dry> "
+               "<span><b>Practise first</b> (a dry run). It lists every step and builds nothing.</span></label>"
+               "<div class=wz-acc-row><button type=button id=wz-go class='btn p big'>Build this server</button></div>"
                "<div id=wz-runres class=a-res role=status></div>"
-               "<pre id=wz-log class=deplog aria-label='Setup log'></pre>"
+               "<details class=more id=wz-logbox hidden><summary>Show the full log</summary>"
+               "<pre id=wz-log class=deplog aria-label='Setup log'></pre></details>"
                "<div id=wz-credout></div></fieldset>")
-    doc.append("</div>")
+    doc.append("<div class=wiznav><button type=button id=wz-back class=btn>Back</button>"
+               "<button type=button id=wz-next class='btn p big'>Next</button>"
+               "<span id=wz-navres class=a-res role=status></span></div>")
+    doc.append("</div></div>")
+    if "provision-infratak" in acts:
+        doc.append("<p class=estline><button type=button class=lnk data-goflow=infratak>Build with infra-TAK "
+                   "instead</button></p>")
     doc.append(r"""<script>(function(){
   var sel=document.getElementById('wz-profile'), box=document.getElementById('wz-profx');
   if(!sel||!box) return;
-  // The job the box does, not the service list the checker holds. The first version of this
-  // panel listed daemon names and port numbers: accurate, and no use at all to someone
-  // deciding which one their box is. The operator who built the estate could not choose.
+  // What the choice changes, in a sentence. The checker judges the server against it.
   var P={
-    cloud:{what:'A server anyone can reach over the internet.',
-           why:'Devices join it from anywhere and browsers trust its certificate, so its TAK ports are meant to be open to the world.',
-           fit:'Demonstrations, a shared server, anything with a public address.'},
-    firmbase:{what:'A server only your own people can reach, over a VPN or your own network.',
-           why:'Nothing about it is published, so a port open to the world is treated as a fault rather than as normal.',
-           fit:''}
+    cloud:'Handsets can join from anywhere. Its TAK ports are meant to be open to the internet.',
+    firmbase:'Handsets need your network or VPN. A port open to the internet is reported as a fault.'
   };
-  P.firmbase.fit='Everything else \u2014 a box behind a VPN, and a kit that goes out with a team. What the box carries is the next step, not this question.';
-  function draw(){
-    var p=P[sel.value]||P.cloud;
-    box.innerHTML='<div class=wz-profx-in><b>'+p.what+'</b>'
-      +'<p>'+p.why+'</p>'
-      +'<p><b>Choose this for:</b> '+p.fit+'</p>'
-      +'<p class=meta>Pick the one that matches the job. Choosing a bigger profile than the box '
-      +'really is makes it report the missing parts as faults. You can change it later.</p>'
-      +'</div>';
-  }
+  function draw(){ box.textContent=P[sel.value]||P.cloud; }
   sel.addEventListener('change',draw); draw();
 })();</script>""")
     doc.append(r"""<script>(function(){
@@ -18091,6 +19037,7 @@ def render_deploy(state):
       p=JSON.parse(new TextDecoder().decode(by));
     }catch(e){ res.textContent='That plan is damaged - copy it again.'; return; }
     if(p.v!==1){ res.textContent='That plan was made by a different version of the planner.'; return; }
+    if(window.wzPickTarget) window.wzPickTarget(false);
     set('wz-name',p.name); set('wz-label',p.label); set('wz-addr',p.addr);
     set('wz-user',p.user); set('wz-fqdn',p.fqdn);
     var pr=document.getElementById('wz-profile');
@@ -18130,19 +19077,25 @@ def render_deploy(state):
     else lines.push('\u2022 you are supplying a certificate for it');
     if(!p.addr) lines.push('\u2022 the address is blank - fill it in yourself, it is the one '
       + 'this console must be able to reach');
+    // the list the build sends is kept beside the ticks, so it follows them
+    var hid=document.getElementById('wz-components');
+    if(hid) hid.value=[].map.call(document.querySelectorAll('.wzcomp:checked'),function(c){return c.value;}).join(',');
+    var wz=document.getElementById('wizard'); if(wz) wz.dispatchEvent(new Event('input'));
     res.textContent=lines.join('\n');
   });
 })();</script>""")
     doc.append(f"<script>{SETUP_JS}</script>")
     doc.append("</div>")                              # close flow-new
+
     doc.append("<div class=dflow id=flow-provision>")
-    doc.append("<h2 class=sec-eye>Provision an already-enrolled box</h2>")
-    doc.append("<form class=depcard id=depform>")
-    doc.append("<label class=fl>Target box<select id=deptarget>")
+    doc.append(page_top("Build on a connected server", "For a machine this console already looks after that has no "
+                        "TAK Server on it yet."))
+    doc.append("<p class=backlink><button type=button class=lnk data-goflow=new>&lsaquo; Choose another "
+               "machine</button></p>")
+    doc.append("<form class='depcard card' id=depform>")
+    doc.append("<label class=fl>Server<select id=deptarget>")
     # actions.json targets map name -> ssh destination (a string); the friendly label lives on
     # the state's target record.
-    labels = {t.get("name"): t.get("label") or t.get("name")
-              for t in state.get("targets", [])}
     # the box waiting to be built goes first and is chosen; the rest say why they would be
     # refused, so the list is right rather than refusing after the fact (review A5)
     by_name = {t.get("name"): t for t in state.get("targets", [])}
@@ -18155,15 +19108,14 @@ def render_deploy(state):
         if t.get("expected_offline") and t.get("result") == "OFFLINE":
             return 3, "turned off"
         if any(sw.get("name") == "takserver" for sw in software_rows(t)):
-            return 1, "already built; the provisioner will refuse it"
+            return 1, "already built; a build will be refused"
         return 1, ""
     names = sorted(cfg.get("targets") or {}, key=lambda n: (_kind(n)[0], n))
     for name in names:
         k, why = _kind(name)
         doc.append(f"<option value='{e(name)}'{' selected' if k == 0 else ''}>{e(labels.get(name) or name)}"
                    + (f" ({e(why)})" if why else "") + "</option>")
-    doc.append("</select><span class=hint>A box already in the estate. A box awaiting its first build is "
-               "listed first and chosen.</span></label>")
+    doc.append("</select><span class=hint>One that is ready to build is listed first.</span></label>")
     for f in a["inputs"]:
         if f["name"] == "dry_run" or f.get("hidden"):
             continue
@@ -18193,11 +19145,12 @@ def render_deploy(state):
                        f"{itype}{ienc}{iauto} value='{e(d)}'{req}>"
                        f"<span class=hint>{e(f['help'])}</span></label>")
     doc.append("<label class=depdry><input type=checkbox data-k=dry_run checked> "
-               "<b>Dry run</b> - print every step, change nothing. Untick only when the dry "
-               "run read correctly.</label>")
-    doc.append(f"<div class=fedpop-note>{e(a['confirm']).replace('{target}', 'the chosen box').replace('{fqdn}', 'the FQDN above')}</div>")
-    doc.append("<div class=fedpop-act><button class='a-go confirm' id=depgo type=submit>"
-               "Provision</button></div></form>")
+               "<span><b>Practise first</b> (a dry run). It lists every step and builds nothing. Untick it "
+               "when the list looks right.</span></label>")
+    doc.append("<div class=fedpop-note>The TAK Server file has to be on that machine already. To have "
+               "Vantage send it, go back and choose Another machine with the same short name.</div>")
+    doc.append("<div class=fedpop-act><button class='btn p big' id=depgo type=submit>"
+               "Practise the build</button></div></form>")
     doc.append("<div id=depstatus class=depstatus role=status></div>")
     doc.append("<pre id=deplog class=deplog aria-label='Provision log'></pre>")
     doc.append("</div>")                              # close flow-provision
@@ -18207,7 +19160,8 @@ def render_deploy(state):
     # from infra-TAK's own console. Credit + limits stated plainly (Matt).
     if "provision-infratak" in acts:
         doc.append("<div class=dflow id=flow-infratak>")
-        doc.append("<h2 class=sec-eye>Deploy infra-TAK instead</h2>"
+        doc.append("<h1 class=title>Build with infra-TAK instead</h1>"
+                   "<p class=backlink><button type=button class=lnk data-goflow=new>&lsaquo; Add a server the usual way</button></p>"
                    "<p class=doct><b>infra-TAK</b> is a different TAK stack, built by "
                    "<b>takwerx</b> - an open-source project, not MilUX "
                    "(<a href='https://github.com/takwerx/infra-TAK' target=_blank rel=noopener>"
@@ -18217,13 +19171,13 @@ def render_deploy(state):
                    "box, but the stack itself is run from infra-TAK's own console, not from here "
                    "- <b>Vantage's management of an infra-TAK box is limited</b> to deploying it "
                    "and watching it. Dry run first, as ever.</p>")
-        doc.append("<form class=depcard id=itform>")
+        doc.append("<form class='depcard card' id=itform>")
         it_targets = {t.get("name"): t.get("label") or t.get("name")
                       for t in state.get("targets", [])}
-        doc.append("<label class=fl>Target box<select id=ittarget>")
+        doc.append("<label class=fl>Server<select id=ittarget>")
         for tname in sorted(cfg.get("targets") or {}):
             doc.append(f"<option value='{e(tname)}'>{e(it_targets.get(tname) or tname)}</option>")
-        doc.append("</select><span class=hint>An enrolled box.</span></label>")
+        doc.append("</select><span class=hint>One this console already looks after.</span></label>")
         doc.append("<label class=fl>infra-TAK version<input id=itref value='main'>"
                    "<span class=hint>a tag or branch to pin</span></label>")
         doc.append("<label class=depdry><input type=checkbox id=itdry checked> "
@@ -18231,21 +19185,13 @@ def render_deploy(state):
         doc.append("<div class=fedpop-note>Installs Docker and infra-TAK on the box, and "
                    "serves its console on port 5001. The admin password is generated and "
                    "left root-only on the box.</div>"
-                   "<div class=fedpop-act><button class='a-go confirm' id=itgo type=submit>"
+                   "<div class=fedpop-act><button class='btn p big' id=itgo type=submit>"
                    "Deploy infra-TAK</button></div></form>"
                    "<div id=itstatus class=depstatus role=status></div>"
                    "<pre id=itlog class=deplog aria-label='infra-TAK log'></pre>")
         doc.append(f"<script>{INFRATAK_JS}</script>")
         doc.append("</div>")                          # close flow-infratak
 
-    doc.append("<h2 class=sec-eye>How this stays safe</h2>"
-               "<p class=doct>The provisioner is pushed to the box on every run with its "
-               "sha256; the box re-hashes it, syntax-checks it, and a root wrapper re-validates "
-               "every parameter against its own patterns before running it - the same "
-               "two-gate model as every push action. It is staged and re-runnable: a failed "
-               "run can be re-run and completed stages skip. It will not reinstall over a "
-               "working TAK server. When it finishes it prints ENROL-READY with the facts the "
-               "estate needs; enrolment to the console stays a deliberate step.</p>")
     doc.append(f"<script>{DEPLOY_JS}</script>")
     doc.append(f"<script>{DEPLOY_TABS_JS}</script>")
     doc.append(footer_html(state, acts))
@@ -18461,7 +19407,7 @@ class Handler(BaseHTTPRequestHandler):
                        "text/html; charset=utf-8")
         elif path in ("/", "/index.html"):
             self._send(200 if not err else 503, render(state, err), "text/html; charset=utf-8")
-        elif path == "/operations":
+        elif path in ("/servers", "/operations"):
             self._send(503 if err else 200,
                        render_error(err, "operations") if err else render_operations(state),
                        "text/html; charset=utf-8")
@@ -18555,7 +19501,7 @@ class Handler(BaseHTTPRequestHandler):
                        "application/json")
         elif path == "/api/agent/chat/history":
             self._send(200, json.dumps({"messages": load_chat()[-60:]}), "application/json")
-        elif path == "/customization":
+        elif path in ("/settings", "/customization"):
             self._send(503 if err else 200,
                        render_error(err, "customization") if err else render_customization(state),
                        "text/html; charset=utf-8")

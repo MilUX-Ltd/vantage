@@ -65,9 +65,8 @@ all work with no AI at all; [MODELS.md](MODELS.md) covers what changes if you ad
 the skills under [`skills/`](skills/) can be used on your own kit without installing
 Vantage at all.
 
-![A server's page, live: health in full, software against the baseline, modules, security posture, Add a device](assets/screens/06-a-server-s-page-health-in-full-software-against-.png)
-*A server's page, live. The [user guide](USER-GUIDE.md) walks every screen: the build
-sequence from a real end-to-end build, the rest from the console as it is now.*
+![A server's page: what needs attention, then how each part is doing](assets/screens/06-a-server-s-page-health-in-full-software-against-.png)
+*A server's page. The [user guide](USER-GUIDE.md) walks every screen.*
 
 The rest of this guide is the practical path: install the console, build your first
 server, get a device on the map, then grow the estate.
@@ -86,7 +85,7 @@ it there.** It is the same guide made interactive: one self-contained file, no s
 internet, so it runs from a stick on a box that has never been online. Put your details in once
 and every command below appears with your values already in it, each labelled with the machine
 it runs on. It ends by giving you a **build plan** - one line you paste into the console's
-Deploy page so you never type the same fact twice.
+Add a server page so you never type the same fact twice.
 
 
 - A server running **Ubuntu 22.04 or 24.04 LTS**, reachable on the internet or your
@@ -108,7 +107,7 @@ Deploy page so you never type the same fact twice.
 ## Two questions before you install
 
 **Do you already run a Vantage console?** Then stop here - you do not install anything by
-hand. Your existing console's **Deploy** page builds TAK servers on fresh boxes and enrols
+hand. Your existing console's **Add a server** button builds TAK servers on fresh boxes and enrols
 servers you already run; see [Growing the estate](#growing-the-estate). The install path
 below is for your *first* console only.
 
@@ -223,7 +222,7 @@ Open that address in a browser.
    reachable until it is done. One password signs you in and confirms every privileged
    action afterwards. Use at least 12 characters - a phrase of three or four unrelated
    words is strong and easy to type.
-2. **Make it yours (optional).** The gear, top right: name the console, set your
+2. **Make it yours (optional).** Under **Settings**: set your
    colours, and fill in the certificate identity your builds will carry (organisation,
    unit, country). Anything you set here prefills every build.
 3. **Build your first TAK server.** The empty Overview *is* the build screen:
@@ -231,8 +230,8 @@ Open that address in a browser.
      large file).
    - Fill in the server's public name (your DNS name), a certificate email, and the
      certificate identity.
-   - Press **Install TAK Server**. If you would rather see what will happen first,
-     **preview (dry run)** prints every step without changing anything.
+   - Press **Build server**. If you would rather see what will happen first,
+     **Preview without changing anything** prints every step.
 
 The build runs nine stages and narrates each one in plain language as it goes -
 securing the operating system, installing the foundations, installing TAK Server,
@@ -242,14 +241,14 @@ and starting it up. **20 to 30 minutes is normal**, most of it in the first stag
 up to 15 minutes). If the page loses contact it says so and keeps retrying; the build
 continues on the server regardless.
 
-If TAK Server is *already* running on the box, Vantage notices and offers **Enrol this
-box** instead - it starts managing what you have, and installs nothing.
+If TAK Server is *already* running on the box, Vantage notices and offers **Add this
+server** instead - it starts managing what you have, and installs nothing.
 
 ## Connect your first device
 
 From the server's page on the console:
 
-1. **Enrol device** - give the device a name and a group, confirm with your operator
+1. **Add a handset** - give the device a name and a group, confirm with your operator
    password.
 2. You get a **QR code**. Scan it with ATAK (or use the iTAK line it prints).
 3. The device receives its own certificate from the server and appears on the map.
@@ -262,7 +261,7 @@ secrets need your operator password.
 
 Everything else lives in the same console:
 
-- **Deploy** builds TAK servers on *other* fresh boxes (paste that box's root key once;
+- **Add a server**, on the Servers tab, builds TAK servers on *other* fresh boxes (paste that box's root key once;
   it is destroyed the moment the build succeeds) and enrols servers you already run. Its first
   step takes the **build plan** from the pre-install planner, so the box's name, address, admin
   user, posture and components fill themselves in; the console shows you what it read before
@@ -271,10 +270,11 @@ Everything else lives in the same console:
   upgrade button when a newer TAK release is in your library, modules you can add
   (CloudTAK's web map, MediaMTX video), its security posture with one-press hardening,
   and its credentials.
-- **Federation** is a map: drag one server onto another to connect them.
-- **Store** holds files for your devices - mission packs, map packs, and an app shelf
-  your devices can browse directly at `/eud` (a QR on the Store page takes them there).
-- **Overview** is the one screen that answers "is everything alright?".
+- **Links between servers** is a map (TAK calls this federation): drag one server onto another to connect them.
+- **Knowledge, Files** holds files for your devices - mission packs, map packs, and an app shelf
+  your devices can browse directly at `/eud` (a QR on the Files page takes them there).
+- **Overview** is the one screen that answers "is everything alright?". The mountain at the top
+  of every page does too: blue sky for fine, amber for needs a look, red for a server down.
 
 ## Connecting an AI assistant
 
@@ -365,7 +365,7 @@ answering. Shaping your assistant is just editing them.
 | Device scans the QR but cannot connect | The usual cause is your provider's own cloud firewall: devices need **8089/tcp** (and 8446/tcp) open there, not just on the box. Then give the server two minutes after any restart and retry. |
 | "Set the operator password first" on APIs | Visit the console in a browser and complete the welcome screen. |
 | The build fails at the certificate stage on a private box | Let's Encrypt could not reach the box - behind a router it never can. Pre-issue the certificate by DNS-01 and place it on the box first; see [the certificate on private and offline boxes](#the-certificate-on-private-and-offline-boxes). |
-| Deploy's connection test refuses a key you placed | The placement command targets the **Admin user** field's user, and bootstrap keys are filed by **Estate name** - if either field changed (or reset) since you placed the key, the test is using a different key. Restore the fields, press Generate (it returns the existing key for that name), and test again. |
+| The connection test refuses a key you placed | The placement command targets the **Sign-in name** field's user, and bootstrap keys are filed by **Short name** - if either field changed (or reset) since you placed the key, the test is using a different key. Restore the fields, press Make a key (it returns the existing key for that name), and test again. |
 | Forgot the operator password | On the server: `rm /etc/vantage-console/auth.json`, then visit the console - the welcome screen returns. Root access on the box is the recovery key, deliberately. |
 | The build failed | Read the last lines of the log on the build screen; fix what it names (a DNS name not pointing at the box is the most common), then run again - completed stages are skipped. |
 

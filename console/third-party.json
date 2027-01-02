@@ -86,8 +86,8 @@
     },
     {
       "id": "fonts",
-      "name": "Bai Jamjuree, Manrope, Roboto Mono",
-      "what": "the console's three typefaces, embedded in the program and served by it",
+      "name": "Archivo, Roboto Mono",
+      "what": "the console's two typefaces, embedded in the program and served by it",
       "project": "https://fonts.google.com/",
       "releases": null,
       "licence": "SIL Open Font Licence 1.1 (text in console/fonts/)",

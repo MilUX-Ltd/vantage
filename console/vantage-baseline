@@ -124,8 +124,8 @@ COMPONENTS = [
     },
     {
         "id": "fonts",
-        "name": "Bai Jamjuree, Manrope, Roboto Mono",
-        "what": "the console's three typefaces, embedded in the program and served by it",
+        "name": "Archivo, Roboto Mono",
+        "what": "the console's two typefaces, embedded in the program and served by it",
         "fixed": "latin subsets from Google Fonts; the woff2 files in console/fonts/ are "
                  "the source of truth and their SHA is the version",
         "project": "https://fonts.google.com/",
